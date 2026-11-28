@@ -126,10 +126,12 @@ Json map_catalogue(const BackendInfo& backend,const Json& payload,
         for(const auto& r:merge_ranges(std::move(occupied)))
             ranges.push_back({r.start,r.end,1U});
     }
+    const bool file_catalogue=optional_bool(payload,"file_catalogue_available",true);
+    if(!file_catalogue && !physical)throw std::runtime_error("Volume has no allocation map");
     Json result=aggregate_ranges(total,cells,1U,filesystem,std::move(ranges),
         physical && !unknown ? "exact-allocation" : "summary",
-        {{"fragmentation_available",Json(true)},
-        {"fragmentation_basis",Json("Common V2 file extent catalogue")}});
+        {{"fragmentation_available",Json(file_catalogue)},
+        {"fragmentation_basis",Json(file_catalogue ? "Common V2 file extent catalogue" : "unavailable")}});
     if(physical) {
         set(result,"reserved_bytes",Json::unsigned_integer(reserved));
         set(result,"allocated_bytes",Json::unsigned_integer(allocated));
@@ -139,11 +141,13 @@ Json map_catalogue(const BackendInfo& backend,const Json& payload,
                          "fragmented_directories","directory_fragmentation_available",
                          "provider_defrag_capabilities","recovery_qualified"})
         if(const Json* value=payload.find(key))set(result,key,*value);
-    const auto regular=required_u64(payload,"regular_files");
-    const auto split=required_u64(payload,"fragmented_files");
-    if(split>regular)throw std::runtime_error("Invalid Common V2 file totals");
-    set(result,"fragmentation_percent",Json::real(regular?
-        100.0*static_cast<double>(split)/static_cast<double>(regular):0.0));
+    if(file_catalogue) {
+        const auto regular=required_u64(payload,"regular_files");
+        const auto split=required_u64(payload,"fragmented_files");
+        if(split>regular)throw std::runtime_error("Invalid Common V2 file totals");
+        set(result,"fragmentation_percent",Json::real(regular?
+            100.0*static_cast<double>(split)/static_cast<double>(regular):0.0));
+    }
     // Allocation accuracy and writer qualification are separate contracts.
     // Only a real provider PLAN on the read-only mount may qualify either
     // operation when the physical allocation map remains incomplete.
@@ -381,7 +385,7 @@ Json map_backend(const BackendInfo& backend, const std::string& path,
     char *raw=nullptr;
     if(ifs_filesystem_module_capture_map_v2(format.c_str(),path.c_str(),
           &raw,map_capture_limit(cells))!=0 || !raw)
-        throw std::runtime_error("Common V2 provider could not supply a complete file extent catalogue");
+        throw std::runtime_error("Common V2 provider could not supply an allocation report");
     std::unique_ptr<char,decltype(&std::free)> json(raw,&std::free);
     Json result=map_v2_response(backend,Json::parse(json.get()),cells);
     analysis_phase("Preparing allocation map");

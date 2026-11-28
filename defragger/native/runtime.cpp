@@ -129,10 +129,11 @@ OperationSpec generic_operation(std::string_view name) {
     return operation(std::string(name),"operation-engine");
 }
 
-BackendInfo backend_from_provider(std::string id,std::uint64_t flags) {
+BackendInfo backend_from_provider(std::string id,std::uint64_t flags,std::uint64_t media) {
     std::uint32_t caps=0u;
     std::vector<OperationSpec> ops;
-    if(flags&IFS_FS_DEFRAG_MAP)caps|=CAP_ANALYSE|CAP_MAP;
+    const auto physical=IFS_FS_MEDIA_MAP|IFS_FS_MEDIA_INSPECT;
+    if((flags&IFS_FS_DEFRAG_MAP) || (media&physical)==physical)caps|=CAP_ANALYSE|CAP_MAP;
     const auto write=IFS_FS_DEFRAG_PLAN|IFS_FS_DEFRAG_EXECUTE|IFS_FS_DEFRAG_VERIFY;
     if((flags&write)==write) {
         caps|=CAP_DEFRAG|CAP_GROWTH_DEFRAG;
@@ -153,9 +154,9 @@ const std::vector<BackendInfo>& backend_registry() {
     static const std::vector<BackendInfo> registry=[] {
         std::vector<BackendInfo> result;
         const int rc=ifs_filesystem_module_visit_v2(
-            [](void *opaque,const char *id,std::uint64_t flags,std::uint64_t)->int {
+            [](void *opaque,const char *id,std::uint64_t flags,std::uint64_t,std::uint64_t media)->int {
                 auto& items=*static_cast<std::vector<BackendInfo>*>(opaque);
-                try {items.push_back(backend_from_provider(id,flags));}
+                try {items.push_back(backend_from_provider(id,flags,media));}
                 catch(...) {return -1;}
                 return 0;
             },&result);

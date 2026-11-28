@@ -46,21 +46,6 @@ bool parse_cell_count(std::string_view text, std::size_t& cells) {
     return true;
 }
 
-std::uint32_t provider_capabilities(const defragger::BackendInfo& backend,
-                                    const std::string& format) {
-    uint64_t flags=0;
-    if(ifs_filesystem_module_capabilities_v2(format.c_str(),&flags)!=0)
-        throw std::runtime_error("No unique installed Common V2 descriptor");
-    std::uint32_t caps=0;
-    if(flags&IFS_FS_DEFRAG_MAP)caps|=defragger::CAP_ANALYSE|defragger::CAP_MAP;
-    const uint64_t write=IFS_FS_DEFRAG_PLAN|IFS_FS_DEFRAG_EXECUTE|IFS_FS_DEFRAG_VERIFY;
-    if((flags&write)==write)caps|=defragger::CAP_DEFRAG|defragger::CAP_GROWTH_DEFRAG;
-    if(flags&IFS_FS_DEFRAG_RECOVER)caps|=defragger::CAP_RECOVER;
-    // Application policy can further restrict a provider, never extend it.
-    (void)backend;
-    return caps;
-}
-
 defragger::Json probe_result(
     const defragger::BackendInfo& backend,
     std::string_view identified_filesystem) {
@@ -75,7 +60,7 @@ defragger::Json probe_result(
     Json::Object out;
     out["filesystem"] = Json(std::string(identified_filesystem));
     out["backend_id"] = Json(backend.id);
-    const auto caps=provider_capabilities(backend,std::string(identified_filesystem));
+    const auto caps=backend.capabilities;
     out["capabilities"] = Json::unsigned_integer(caps);
     out["map_accuracy"] = Json("unverified");
     Json::Array supported;
@@ -167,10 +152,10 @@ int main(int argc, char** argv) {
         }
         if(rc)throw std::runtime_error("No unique installed Common V2 provider recognises this target");
         std::string identified_filesystem(format);
-        std::uint64_t flags=0;
-        if(ifs_filesystem_module_capabilities_v2(format,&flags)!=0)
+        std::uint64_t flags=0,media=0;
+        if(ifs_filesystem_module_operations_v2(format,&flags,&media)!=0)
             throw std::runtime_error("Provider changed during discovery");
-        const auto selected=defragger::backend_from_provider(format,flags);
+        const auto selected=defragger::backend_from_provider(format,flags,media);
         const auto* backend=&selected;
         if (probe) {
             if (identified_filesystem.empty()) {
@@ -187,9 +172,7 @@ int main(int argc, char** argv) {
                 probe_result(*backend, identified_filesystem).dump().c_str());
             return 0;
         }
-        // SWAP.so provides Common V2 probing and formatting, but no
-        // allocation map or DEFRAG group. Never advertise a fabricated map.
-        const auto caps=provider_capabilities(*backend,identified_filesystem);
+        const auto caps=backend->capabilities;
         if ((caps & defragger::CAP_MAP) == 0U) {
             std::fputs("Defragmenter mapper: allocation mapping is unavailable for this filesystem\n", stderr);
             return 2;

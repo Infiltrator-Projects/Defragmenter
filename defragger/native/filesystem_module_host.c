@@ -335,7 +335,7 @@ static int ifs_safe_module_filename(const char *name) {
  * versioned interface. An incompatible module is not a generic provider. */
 static int ifs_probe_module_v2(int directory, const char *name,
                                char format[IFS_FS_MAX_FORMAT_ID+1u], uint64_t *capabilities,
-                               uint64_t *group_mask, int require_defrag) {
+                               uint64_t *group_mask, uint64_t *media_caps) {
     if (!ifs_safe_module_filename(name) || !format || !capabilities || !group_mask)
         return -1;
     int fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
@@ -360,14 +360,14 @@ static int ifs_probe_module_v2(int directory, const char *name,
         const IfsFsDefragOpsV2 *defrag =
             (const IfsFsDefragOpsV2 *)ifs_fs_group_v2(
                 api, IFS_FS_GROUP_DEFRAG);
-        if (!require_defrag || (defrag && defrag->header.capabilities != 0u)) {
-            const size_t length = strnlen(api->format_id, IFS_FS_MAX_FORMAT_ID+1u);
-            if (length > 0u && length <= IFS_FS_MAX_FORMAT_ID) {
-                memcpy(format, api->format_id, length + 1u);
-                *capabilities = defrag ? defrag->header.capabilities : 0u;
-                *group_mask = api->group_mask;
-                result = 0;
-            }
+        const size_t length = strnlen(api->format_id, IFS_FS_MAX_FORMAT_ID+1u);
+        if (length > 0u && length <= IFS_FS_MAX_FORMAT_ID) {
+            const IfsFsVolumeMediaOpsV2 *media = ifs_fs_volume_media_v2(api);
+            memcpy(format, api->format_id, length + 1u);
+            *capabilities = defrag ? defrag->header.capabilities : 0u;
+            *group_mask = api->group_mask;
+            if (media_caps) *media_caps = media ? media->media_capabilities : 0u;
+            result = 0;
         }
     }
     dlclose(image);
@@ -388,9 +388,9 @@ int ifs_filesystem_module_visit_v2(IfsFilesystemVisitorV2 visitor,void *context)
         struct dirent *item=readdir(entries);
         if(!item){if(errno)rc=-1;break;}
         char id[IFS_FS_MAX_FORMAT_ID+1u]={0};
-        uint64_t caps=0u,groups=0u;
-        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,0))continue;
-        rc=visitor(context,id,caps,groups);
+        uint64_t caps=0u,groups=0u,media=0u;
+        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,&media))continue;
+        rc=visitor(context,id,caps,groups,media);
         if(rc)break;
     }
     closedir(entries);
@@ -437,7 +437,7 @@ int ifs_filesystem_module_list_v2(void) {
  * loads the returned trusted SO again and revalidates its ABI and identity. */
 static int ifs_filesystem_module_find_selected_v2(
     const char *format, char *filename, size_t capacity, int require_defrag,
-    uint64_t *actual_capabilities) {
+    uint64_t *actual_capabilities, uint64_t *media_capabilities) {
     if (!format || !filename || capacity == 0u) return -1;
     if(!ifs_fs_format_id_valid(format))return -1;
     int directory = ifs_open_module_directory();
@@ -446,14 +446,14 @@ static int ifs_filesystem_module_find_selected_v2(
     if (!entries) { close(directory); return -1; }
     char selected[64] = "";
     unsigned int matches = 0u;
-    uint64_t selected_capabilities = 0u;
+    uint64_t selected_capabilities = 0u, selected_media = 0u;
     struct dirent *item;
     while ((item = readdir(entries)) != NULL) {
         char discovered[IFS_FS_MAX_FORMAT_ID+1u];
-        uint64_t capabilities = 0u, groups = 0u;
+        uint64_t capabilities = 0u, groups = 0u, media = 0u;
         if (ifs_probe_module_v2(directory, item->d_name,
                                 discovered, &capabilities, &groups,
-                                0) != 0 ||
+                                &media) != 0 ||
             strcmp(discovered, format) != 0)
             continue;
         if (++matches != 1u) break;
@@ -467,6 +467,7 @@ static int ifs_filesystem_module_find_selected_v2(
         }
         memcpy(selected, item->d_name, name_length + 1u);
         selected_capabilities = capabilities;
+        selected_media = media;
     }
     closedir(entries);
     const size_t selected_length = strlen(selected);
@@ -479,6 +480,7 @@ static int ifs_filesystem_module_find_selected_v2(
         return -1;
     memcpy(filename, selected, selected_length + 1u);
     if(actual_capabilities)*actual_capabilities=selected_capabilities;
+    if(media_capabilities)*media_capabilities=selected_media;
     return 0;
 }
 /* Mutation operations demand a real DEFRAG group. Read-only volume queries
@@ -487,24 +489,29 @@ int ifs_filesystem_module_find_v2(const char *format, char *filename,
                                   size_t capacity)
 {
     return ifs_filesystem_module_find_selected_v2(
-        format, filename, capacity, 1,NULL);
+        format, filename, capacity, 1,NULL,NULL);
 }
 int ifs_filesystem_module_find_readonly_v2(const char *format, char *filename,
                                            size_t capacity)
 {
     return ifs_filesystem_module_find_selected_v2(
-        format, filename, capacity, 0,NULL);
+        format, filename, capacity, 0,NULL,NULL);
 }
 
 /* Capabilities are obtained from the same unique, authenticated provider
  * descriptor that the operation engine uses; registry hints are not proof. */
 int ifs_filesystem_module_capabilities_v2(const char *format,uint64_t *capabilities)
 {
+    return ifs_filesystem_module_operations_v2(format,capabilities,NULL);
+}
+
+int ifs_filesystem_module_operations_v2(const char *format, uint64_t *defrag, uint64_t *media)
+{
     char filename[64];
-    if(!capabilities)return -1;
-    *capabilities=0u;
-    return ifs_filesystem_module_find_selected_v2(
-        format,filename,sizeof(filename),0,capabilities);
+    if(!defrag)return -1;
+    *defrag=0;
+    if(media)*media=0;
+    return ifs_filesystem_module_find_selected_v2(format,filename,sizeof(filename),0,defrag,media);
 }
 
 /* Strict Common V2 provider execution. No format-specific worker, private
@@ -731,10 +738,11 @@ static int v2_catalogue_directory(V2Catalogue *m,const char *path,unsigned depth
  * file catalogue incomplete; a malformed advertised group fails closed.
  */
 static int v2_allocation_json(FILE *out,const IfsFsAllocationOpsV2 *ops,
-    void *volume,const IfsFsVolumeInfoV2 *info,const IfsFsHostRuntimeV2 *runtime)
+    void *volume,const IfsFsVolumeMediaOpsV2 *media,const IfsFsMediaTargetV2 *target,
+    const uint64_t *expected_free,const IfsFsHostRuntimeV2 *runtime)
 {
     uint64_t cursor=0u,unknown=0u,free_bytes=0u,entries=0u;
-    if(!ops || !ops->map ||
+    if((!media && (!ops || !ops->map)) ||
        fputs(",\"allocation_ranges\":[",out)==EOF)return -1;
     for(unsigned page=0u;page<131072u;++page) {
         /* Providers may bound their page size. Use the same 64-range
@@ -743,15 +751,16 @@ static int v2_allocation_json(FILE *out,const IfsFsAllocationOpsV2 *ops,
         uint32_t count=0u;
         uint64_t next=cursor;
         if(runtime->cancelled && runtime->cancelled(runtime->context))return -1;
-        const int rc=ops->map(volume,cursor,ranges,64u,&count);
+        const int rc=media ? media->map(target,cursor,ranges,64u,&count) :
+                             ops->map(volume,cursor,ranges,64u,&count);
         if(!ifs_fs_allocation_page_v2_valid(runtime->volume_bytes,cursor,rc,
                 ranges,64u,count,&next,&unknown))return -1;
         if(rc==IFS_FS_END) {
             /* A partial map can conceal free space only within its UNKNOWN
              * ranges. Both bounds must hold; subtraction avoids overflow.
              * In particular, a complete map requires exact agreement. */
-            if(free_bytes>info->free_bytes ||
-               info->free_bytes-free_bytes>unknown)return -1;
+            if(expected_free && (free_bytes>*expected_free ||
+               *expected_free-free_bytes>unknown))return -1;
             return fprintf(out,"],\"allocation_unknown_bytes\":%llu,"
                 "\"allocation_free_bytes\":%llu",
                 (unsigned long long)unknown,(unsigned long long)free_bytes)<0?-1:0;
@@ -792,7 +801,7 @@ static int v2_catalogue_json(FILE *out,const IfsFsModuleApiV2 *api,
        (unsigned long long)defrag->header.capabilities)<0)return -1;
     const IfsFsAllocationOpsV2 *allocation=(const void *)
         ifs_fs_group_v2(api,IFS_FS_GROUP_ALLOCATION);
-    if(allocation && v2_allocation_json(out,allocation,volume,info,runtime))
+    if(allocation && v2_allocation_json(out,allocation,volume,NULL,NULL,&info->free_bytes,runtime))
         return -1;
     /* A complete file catalogue need not imply complete volume allocation
      * accounting. Ask the authoritative provider to qualify both policies
@@ -849,6 +858,50 @@ static int v2_path_extent_json(FILE *out,const IfsFsModuleApiV2 *api,
     return -1;
 }
 
+/* The stream reaches the caller only after the complete provider response
+ * has been validated. A namespace-free report has physical classifications
+ * and expressly has no observations of files or directory fragmentation. */
+static int publish_stream(FILE *stream, FILE **capture)
+{
+    if (!stream) return 1;
+    if (capture) { *capture=stream; return 0; }
+    int failed=fseek(stream,0,SEEK_SET)!=0;
+    char buffer[16384];
+    size_t bytes;
+    while (!failed && (bytes=fread(buffer,1,sizeof(buffer),stream))!=0)
+        if (fwrite(buffer,1,bytes,stdout)!=bytes) failed=1;
+    if (ferror(stream) || fflush(stdout)!=0) failed=1;
+    fclose(stream);
+    return failed;
+}
+
+static int offline_report(const Command *command,const IfsFsModuleApiV2 *api,
+    const IfsFsVolumeMediaOpsV2 *media,const IfsFsHostRuntimeV2 *host,int catalogue)
+{
+    const IfsFsMediaTargetV2 target={host,0};
+    IfsFsMediaInfoV2 info={.structure_bytes=sizeof(info)};
+    if(media->inspect(&target,&info)!=IFS_FS_OK || info.structure_bytes<sizeof(info) ||
+       !info.unit_bytes || !info.managed_bytes || info.managed_bytes>host->volume_bytes ||
+       info.usable_bytes>info.managed_bytes ||
+       ((info.flags&IFS_FS_MEDIA_HAS_FREE) && info.free_bytes>info.usable_bytes)) return 1;
+    FILE *out=tmpfile();
+    if(!out)return 1;
+    int failed=fprintf(out,"{\"filesystem\":\"%s\",\"abi\":2,\"variant\":%u,"
+        "\"block_bytes\":%u,\"total_bytes\":%llu,\"usable_bytes\":%llu",
+        api->format_id,info.variant,info.unit_bytes,(unsigned long long)info.managed_bytes,
+        (unsigned long long)info.usable_bytes)<0;
+    const uint64_t *free_bytes=(info.flags&IFS_FS_MEDIA_HAS_FREE)?&info.free_bytes:NULL;
+    if(!failed && free_bytes)
+        failed=fprintf(out,",\"free_bytes\":%llu",(unsigned long long)*free_bytes)<0;
+    if(!failed && catalogue) {
+        failed=fprintf(out,",\"device_bytes\":%llu,\"file_catalogue_available\":false,"
+            "\"file_extents\":[]",(unsigned long long)host->volume_bytes)<0 ||
+            v2_allocation_json(out,NULL,NULL,media,&target,free_bytes,host)!=0;
+    }
+    if(failed || fputs("}\n",out)==EOF || fflush(out)!=0) { fclose(out); return 1; }
+    return publish_stream(out,command->capture);
+}
+
 static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user) {
     const Command *command=user;
     IfsFsModuleApiEntryV2 entry=NULL;
@@ -892,14 +945,15 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     const IfsFsVolumeOpsV2 *v2_volume =
         (const IfsFsVolumeOpsV2 *)ifs_fs_group_v2(
             api, IFS_FS_GROUP_VOLUME);
-    if(reporting) {
-        if(!v2_volume ||
-           !(v2_volume->header.capabilities & IFS_FS_VOLUME_QUERY) ||
-           !v2_volume->query) {
-            fputs("V2 provider does not support a real volume query\n",stderr);
-            return 2;
-        }
-    } else if(!probing && !defrag) {
+    const IfsFsVolumeMediaOpsV2 *media=ifs_fs_volume_media_v2(api);
+    const int offline=media && media->inspect &&
+        ((reporting && (!v2_volume || !v2_volume->query)) ||
+         (catalogue && media->map && (!defrag || !defrag->map)));
+    if(reporting && !offline && (!v2_volume || !v2_volume->query)) {
+        fputs("V2 provider has no volume inspection operation\n",stderr);
+        return 2;
+    }
+    if(!reporting && !probing && !offline && !defrag) {
         fputs("V2 provider lacks the required DEFRAG group\n",stderr);
         return 2;
     }
@@ -950,7 +1004,7 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     const uint64_t required=recovering?IFS_FS_DEFRAG_RECOVER:
         analysing?IFS_FS_DEFRAG_MAP:
         IFS_FS_DEFRAG_PLAN|IFS_FS_DEFRAG_EXECUTE|IFS_FS_DEFRAG_VERIFY;
-    if(!probing && !reporting &&
+    if(!probing && !reporting && !offline &&
        (defrag->header.capabilities & required)!=required) {
         fputs("Provider does not qualify the requested strict V2 operation\n",stderr);
         return 2;
@@ -974,6 +1028,10 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     }
     if(probing) {
         result=0;
+        goto cleanup_target;
+    }
+    if(offline) {
+        result=offline_report(command,api,media,&h,catalogue);
         goto cleanup_target;
     }
     if(!(core->header.capabilities & IFS_FS_CORE_MOUNT) ||
@@ -1046,17 +1104,8 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
                (unsigned long long)reported.total_bytes,
                (unsigned long long)reported.free_bytes);
     } else if(!result && (catalogue || path_map)) {
-        if(command->capture) {
-            *command->capture=extent_output;
-            extent_output=NULL;
-        } else {
-            if(fseek(extent_output,0,SEEK_SET)!=0)result=1;
-            char buffer[16384];
-            size_t count;
-            while(!result && (count=fread(buffer,1,sizeof(buffer),extent_output))!=0u)
-                if(fwrite(buffer,1,count,stdout)!=count)result=1;
-            if(ferror(extent_output) || fflush(stdout)!=0)result=1;
-        }
+        result=publish_stream(extent_output,command->capture);
+        extent_output=NULL;
     } else if(!result) {
         fputs("Common V2 provider operation verified and durably synced\n",stdout);
     }
@@ -1084,7 +1133,7 @@ int ifs_filesystem_module_capture_map_v2(const char *format,const char *target,
     *json=NULL;
     if(!format || !target || !maximum_bytes)return -1;
     char filename[64]={0};
-    if(ifs_filesystem_module_find_v2(format,filename,sizeof(filename))!=0)
+    if(ifs_filesystem_module_find_readonly_v2(format,filename,sizeof(filename))!=0)
         return -1;
     char *argv[]={(char *)"defragmenter-mapper",
                   (char *)"map-catalogue",

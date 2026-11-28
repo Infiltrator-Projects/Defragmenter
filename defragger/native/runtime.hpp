@@ -73,7 +73,7 @@ struct BackendInfo {
 };
 
 /* Generic UI description derived only from a Common V2 descriptor. */
-BackendInfo backend_from_provider(std::string id,std::uint64_t defrag_flags);
+BackendInfo backend_from_provider(std::string id,std::uint64_t defrag_flags, std::uint64_t media_flags=0);
 OperationSpec generic_operation(std::string_view name);
 const std::vector<BackendInfo>& backend_registry();
 const BackendInfo* backend_by_fstype(std::string_view filesystem);

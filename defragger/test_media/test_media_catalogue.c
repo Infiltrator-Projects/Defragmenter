@@ -51,8 +51,9 @@ static int label_for(const char *id,char out[37])
     for(unsigned i=0;i<16;i++){out[4u+2u*i]=hex[hash[i]>>4];out[5u+2u*i]=hex[hash[i]&15u];}
     out[36]=0;return 0;
 }
-static int collect(void *unused,const char *id,uint64_t caps,uint64_t groups)
+static int collect(void *unused,const char *id,uint64_t caps,uint64_t groups,uint64_t media)
 {
+    (void)media;
     (void)unused;(void)caps;(void)groups;
     if(!ifs_fs_format_id_valid(id)||count==LDTM_SPEC_LIMIT)return -1;
     for(size_t i=0;i<count;i++)if(!strcmp(specs[i].key,id))return -1;
