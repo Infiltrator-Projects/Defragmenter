@@ -733,7 +733,8 @@ static int v2_catalogue_directory(V2Catalogue *m,const char *path,unsigned depth
             if(v2_catalogue_directory(m,child,depth+1u))return -1;
         } else if(e.type==IFS_FS_ENTRY_FILE) {
             if(v2_catalogue_file(m,child,e.size_bytes))return -1;
-        } else if(e.type!=IFS_FS_ENTRY_LINK)return -1;
+        } else if(e.type!=IFS_FS_ENTRY_LINK &&
+                  (e.type<IFS_FS_ENTRY_CHAR_DEVICE || e.type>IFS_FS_ENTRY_SOCKET))return -1;
     }
     return -1;
 }
