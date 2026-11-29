@@ -667,7 +667,7 @@ typedef struct {
 static int v2_catalogue_file(V2Catalogue *m,const char *path,uint64_t bytes)
 {
     uint64_t first=0u,logical=0u,previous_end=0u;
-    int split=0;
+    int split=0,have_physical=0;
     for(unsigned page=0u;page<131072u;++page) {
         IfsFsExtentV2 ext[32]={{0}};
         uint32_t n=0u;
@@ -683,13 +683,17 @@ static int v2_catalogue_file(V2Catalogue *m,const char *path,uint64_t bytes)
         if(rc!=IFS_FS_OK || !n || n>32u || first>UINT64_MAX-n)return -1;
         for(uint32_t i=0u;i<n;++i) {
             const IfsFsExtentV2 *e=&ext[i];
-            if(e->flags || e->reserved || !e->length ||
+            if((e->flags & ~IFS_FS_EXTENT_HOLE) || e->reserved || !e->length ||
                e->logical_offset!=logical || logical>bytes ||
-               e->length>bytes-logical ||
-               e->physical_offset>m->runtime->volume_bytes ||
+               e->length>bytes-logical)return -1;
+            if(e->flags & IFS_FS_EXTENT_HOLE){
+                if(e->physical_offset)return -1;
+                logical+=e->length;continue;
+            }
+            if(e->physical_offset>m->runtime->volume_bytes ||
                e->length>m->runtime->volume_bytes-e->physical_offset ||
                ++m->extents>1048576u)return -1;
-            const int displaced=logical &&
+            const int displaced=have_physical &&
                 (e->physical_offset<previous_end ||
                  e->physical_offset-previous_end>=m->unit);
             const uint64_t end=e->physical_offset+e->length;
@@ -698,7 +702,7 @@ static int v2_catalogue_file(V2Catalogue *m,const char *path,uint64_t bytes)
                  (unsigned long long)end,(unsigned)displaced)<0)return -1;
             m->comma=1;
             if(displaced)split=1;
-            previous_end=end;
+            previous_end=end;have_physical=1;
             logical+=e->length;
         }
         first+=n;
@@ -844,9 +848,11 @@ static int v2_path_extent_json(FILE *out,const IfsFsModuleApiV2 *api,
         for(uint32_t i=0u;i<count;++i) {
             const IfsFsExtentV2 *e=&extents[i];
             if(e->reserved || !e->length ||
+               (e->flags & ~IFS_FS_EXTENT_HOLE) ||
                e->logical_offset>UINT64_MAX-e->length ||
-               e->physical_offset>runtime->volume_bytes ||
-               e->length>runtime->volume_bytes-e->physical_offset)
+               ((e->flags & IFS_FS_EXTENT_HOLE)?e->physical_offset!=0:
+                (e->physical_offset>runtime->volume_bytes ||
+                 e->length>runtime->volume_bytes-e->physical_offset)))
                 return -1;
             if(fprintf(out,"%s[%llu,%llu,%llu,%u]",(first || i)?",":"",
                 (unsigned long long)e->logical_offset,
