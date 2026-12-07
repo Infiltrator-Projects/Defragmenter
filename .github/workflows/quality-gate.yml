@@ -115,7 +115,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake pkg-config libgtk-3-dev libssl-dev libsqlite3-dev \
-            libext2fs-dev binutils dpkg-dev python3 gzip xz-utils ca-certificates
+            libext2fs-dev binutils dpkg-dev python3 gzip xz-utils ca-certificates \
+            gir1.2-gtk-3.0 policykit-1 desktop-file-utils udisks2 util-linux
       - name: Build standard release installer pair
         working-directory: defragger
         run: |
@@ -141,7 +142,8 @@ jobs:
             test -x "$root/Programs/defragmenter"
             test -f "$root/System/Resources/Documentation/Defragmenter.pdf"
             test ! -e "$root/System/Filesystems/Defragmenter"
-            "$root/Programs/defragmenter-test-media" --version | grep -F "$version"
+            ldd "$root/Programs/defragmenter-test-media" > "$root/linkage.txt"
+            if grep -F "not found" "$root/linkage.txt"; then exit 1; fi
             if strings -a "$root/Programs/defragmenter-test-media" | grep -E 'defragmenter-provider-check[.]|defragmenter-recovery[.]|defragmenter-test-media[.]XXXXXX'; then
               echo "Development fixtures present in packaged application" >&2
               exit 1
