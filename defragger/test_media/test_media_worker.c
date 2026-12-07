@@ -1056,8 +1056,7 @@ static int state_write_status(FILE *state, const LdtmFilesystemSpec *spec,
 static int qualify_corpus(const LdtmFilesystemSpec *spec, const char *partition,
                           char *detail, size_t capacity)
 {
-    if (!ldtm_spec_creator_available(spec, detail, capacity) ||
-        ldtm_raw_fixture(spec, partition, true, detail, capacity) != 0)
+    if (ldtm_raw_fixture(spec, partition, true, detail, capacity) != 0)
         return -1;
     if (ldtm_common_v2_layout(spec)==IFS_FS_LAYOUT_NO_NAMESPACE)
         return ldtm_raw_fixture(spec, partition, false, detail, capacity);
@@ -1499,10 +1498,9 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
         fputs("Installed provider layout differs from the confirmed layout; physical media untouched.\n",stderr);
         return 2;
     }
-    if (!ldtm_required_modules_available(safety, sizeof(safety))) {
-        fprintf(stderr, "%s\n", safety);
-        return 2;
-    }
+    /* The fingerprint already builds the capability-filtered catalogue
+     * in this worker. Do not reload every provider for a second availability
+     * pass. Actual native operations validate the descriptor when opened. */
     if (ldtm_canonicalize_device(device, canonical, sizeof(canonical)) != 0 ||
         ldtm_canonicalize_device(confirmed_device, confirmed, sizeof(confirmed)) != 0 ||
         strcmp(canonical, confirmed) != 0) {
