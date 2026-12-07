@@ -38,7 +38,7 @@ jobs:
       - name: Verify self-hosted release runner contract
         run: ./ci/preflight.sh release
 
-      - name: Verify audited release identity
+      - name: Verify exact qualified release identity
         run: ./ci/release.sh verify-source "$EXPECTED_SHA"
 
       - name: Verify permanent main history protection

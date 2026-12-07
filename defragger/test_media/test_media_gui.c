@@ -66,6 +66,7 @@ typedef struct {
     guint completed_rows;
     char active_operation[16];
     gboolean worker_running;
+    gboolean confirming_build;
     gboolean discovering_devices;
     gboolean shutting_down;
 } LdtmApp;
@@ -325,6 +326,13 @@ static void parse_worker_status(LdtmApp *app, const char *line)
             update_filesystem_status(app, fields[1], fields[2], fields[3]);
         }
         g_strfreev(fields);
+    } else if (g_str_has_prefix(line, "LDTM_PHASE\t")) {
+        char *message = g_strdup(line + strlen("LDTM_PHASE\t"));
+        g_strchomp(message);
+        gtk_label_set_text(GTK_LABEL(app->operation_summary), message);
+        gtk_widget_set_tooltip_text(app->operation_summary, message);
+        gtk_progress_bar_set_text(GTK_PROGRESS_BAR(app->progress), message);
+        g_free(message);
     } else if (g_str_has_prefix(line, "=== ")) {
         const char *start = line + 4;
         const char *end = strstr(start, " ===");
@@ -370,7 +378,7 @@ static void update_interaction_controls(LdtmApp *app)
 {
     GtkTreeIter iter;
     gboolean safe = FALSE;
-    const gboolean idle = !app->worker_running && !app->discovering_devices;
+    const gboolean idle = !app->worker_running && !app->discovering_devices && !app->confirming_build;
     if (gtk_combo_box_get_active_iter(app->device_combo, &iter))
         gtk_tree_model_get(GTK_TREE_MODEL(app->device_store), &iter,
                            LDTM_DEVICE_COL_SAFE, &safe, -1);
@@ -609,7 +617,8 @@ static gboolean confirmation_dialog(LdtmApp *app, const char *device)
     if (accept != NULL)
         gtk_style_context_add_class(gtk_widget_get_style_context(accept), "ldtm-destructive-action");
     gtk_widget_show_all(dialog);
-    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+    gtk_widget_grab_focus(entry);
     response = gtk_dialog_run(GTK_DIALOG(dialog));
     if (response == GTK_RESPONSE_ACCEPT &&
         g_strcmp0(gtk_entry_get_text(GTK_ENTRY(entry)), expected) == 0)
@@ -636,12 +645,13 @@ static void reset_filesystem_rows(LdtmApp *app)
         const char *availability;
         (void)snprintf(size, sizeof(size), "%u MiB", spec->size_mib);
         if (spec->payload_mib == 0U) (void)snprintf(payload, sizeof(payload), "—");
-        else (void)snprintf(payload, sizeof(payload), "%u MiB", spec->payload_mib);
+        else (void)snprintf(payload, sizeof(payload), "%.1f MiB",
+            (double)ldtm_target_payload_bytes(spec)/(double)LDTM_MIB);
         if (spec->creator == LDTM_CREATOR_MANUAL) {
             availability = "Reserved / manual"; ++manual;
             (void)snprintf(detail, sizeof(detail), "%s", spec->note);
         } else if (available) {
-            availability = "Ready"; ++ready;
+            availability = "Creator available"; ++ready;
             (void)snprintf(detail, sizeof(detail), "%s", creator_detail);
         } else {
             availability = "Creator unavailable"; ++unavailable;
@@ -664,13 +674,16 @@ static void reset_filesystem_rows(LdtmApp *app)
             set_filesystem_tile_status(app, index, "Waiting", tile_detail);
         }
     }
-    (void)snprintf(summary, sizeof(summary), "%u / %zu", ready, ldtm_spec_count());
+    (void)snprintf(summary, sizeof(summary), "%u / %zu", ready, ldtm_provider_count());
     gtk_label_set_text(GTK_LABEL(app->readiness_summary), summary);
     {
-        char *tip = g_strdup_printf("%u ready • %u unavailable • %u reserved",
-                                    ready, unavailable, manual);
-        gtk_widget_set_tooltip_text(app->readiness_summary, tip);
-        g_free(tip);
+        GString *tip = g_string_new(NULL);
+        g_string_append_printf(tip,"%u capability-ready • %zu excluded • %u unavailable • %u reserved",
+            ready,ldtm_blocked_provider_count(),unavailable,manual);
+        for(size_t i=0;i<ldtm_blocked_provider_count();++i)
+            g_string_append_printf(tip,"\n%s",ldtm_blocked_provider_detail(i));
+        gtk_widget_set_tooltip_text(app->readiness_summary, tip->str);
+        g_string_free(tip,TRUE);
     }
     app->completed_rows = 0U;
     gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(app->progress), 0.0);
@@ -854,9 +867,10 @@ static void prepare_results_for_operation(LdtmApp *app)
 static void build_clicked(GtkButton *button, gpointer user_data)
 {
     LdtmApp *app = (LdtmApp *)user_data;
-    char *device = selected_device(app);
     char fingerprint[65];
     (void)button;
+    if (app->worker_running || app->confirming_build || app->discovering_devices || app->shutting_down) return;
+    char *device = selected_device(app);
     if (device == NULL) return;
     if (ldtm_device_fingerprint(device, fingerprint) != 0) {
         show_message(GTK_WINDOW(app->window), GTK_MESSAGE_ERROR,
@@ -864,12 +878,17 @@ static void build_clicked(GtkButton *button, gpointer user_data)
                      "The disk identity could not be read. No disk changes were made.");
         g_free(device); return;
     }
-    if (confirmation_dialog(app, device)) {
+    app->confirming_build = TRUE;
+    update_interaction_controls(app);
+    const gboolean confirmed = confirmation_dialog(app, device);
+    app->confirming_build = FALSE;
+    if (confirmed) {
         gtk_text_buffer_set_text(app->log_buffer, "", -1);
         prepare_results_for_operation(app);
         append_log(app, "Preparing destructive filesystem test media...\n");
         (void)spawn_worker(app, "prepare", device, TRUE, fingerprint);
     }
+    update_interaction_controls(app);
     g_free(device);
 }
 
@@ -1268,13 +1287,13 @@ static void create_test_media_window(LdtmApp *app)
     gtk_widget_set_valign(facts, GTK_ALIGN_CENTER);
     GtkWidget *ready = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_style_context_add_class(gtk_widget_get_style_context(ready), "ldtm-ready-badge");
-    gtk_box_pack_start(GTK_BOX(ready), make_label("Creators ready", NULL), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(ready), make_label("Creators available", NULL), FALSE, FALSE, 0);
     char layout_copy[96];
     snprintf(layout_copy, sizeof(layout_copy), "0 / %zu", ldtm_spec_count());
     app->readiness_summary = make_label(layout_copy, "ldtm-ready-count");
     gtk_box_pack_end(GTK_BOX(ready), app->readiness_summary, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(facts), ready, FALSE, FALSE, 0);
-    snprintf(layout_copy, sizeof(layout_copy), "%zu layouts  •  200 MiB per data slot", ldtm_spec_count());
+    snprintf(layout_copy, sizeof(layout_copy), "%zu layouts  •  provider-sized payloads", ldtm_spec_count());
     gtk_box_pack_start(GTK_BOX(facts), make_label(layout_copy, "ldtm-layout-facts"), FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(banner), facts, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(shell), hero, FALSE, FALSE, 0);

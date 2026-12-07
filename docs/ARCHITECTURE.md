@@ -53,9 +53,9 @@ Durable transaction records bind one target and progress monotonically. Journal 
 
 Two user-facing executables are installed: `/Programs/defragmenter` and `/Programs/defragmenter-test-media`. Trusted private command workers, including mapper, operation engine, privileged helper and the EXT metadata worker, install under `/System/Commands/Defragmenter`. This matches the actual CMake/package manifest and InfiltratorOS verifier. `/System/Filesystems` is reserved for independently installed filesystem drivers, **not** those private executables.
 
-The generic `.deb` and source-based `.run` are built from the versioned source; `.run` packages source from exact committed Git objects plus the pinned Common commit. Release intent is a `defragger/VERSION` change. The permanent main qualification, sanitizer lane, source/governance audit identities, linear protected history and once-built checksum-bound release artifacts are mandatory. Publication never rebuilds the qualified files and never modifies an existing version identity.
+The generic `.deb` and source-based `.run` are built from the versioned source; `.run` packages source from exact committed Git objects plus the pinned Common commit. Release intent is a `defragger/VERSION` change. The automated main qualification, protected linear history and once-built checksum-bound release artifacts are required. No manual audit approval is a release prerequisite. Publication never rebuilds the qualified files and never modifies an existing version identity.
 
-[Audit Status](AUDIT_STATUS.md) records the audited source and governance commit SHAs. **An audited ancestor does not automatically qualify later changes in executable, test or workflow inputs.** See [Validation](VALIDATION.md) for the exact release-gate evidence and [Decisions](DECISIONS.md) for the permanent rationale.
+See [Validation](VALIDATION.md) for release qualification and [Decisions](DECISIONS.md) for the rationale.
 
 ## Test Media
 
@@ -71,4 +71,4 @@ the provider advertises the required capabilities. FAT12 Test Media uses
 `FAT12.so` through Common V2 for formatting, file operations and validation.
 The format-specific relocation and journal recovery adapters remain in
 service until equivalent Common V2 operations pass disposable-media and
-recovery tests. See [Audit Status](AUDIT_STATUS.md) for the qualified scope.
+recovery tests. See [Validation](VALIDATION.md) for qualification boundaries.

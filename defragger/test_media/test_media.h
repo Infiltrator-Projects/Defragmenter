@@ -39,6 +39,9 @@ typedef struct {
 
 const LdtmFilesystemSpec *ldtm_specs(void);
 size_t ldtm_spec_count(void);
+size_t ldtm_provider_count(void);
+size_t ldtm_blocked_provider_count(void);
+const char *ldtm_blocked_provider_detail(size_t index);
 int ldtm_catalogue_fingerprint(char output[65]);
 const LdtmFilesystemSpec *ldtm_find_spec(const char *key);
 uint64_t ldtm_required_capacity_bytes(void);
@@ -57,7 +60,7 @@ int ldtm_resolve_program(const char *program, char *output, size_t output_capaci
 int ldtm_program_available(const char *program);
 int ldtm_spec_creator_available(const LdtmFilesystemSpec *spec,
                                 char *detail, size_t detail_capacity);
-/* Physical media layout policy: GPT creation currently requires 512-byte logical sectors. */
+/* Legacy test fixture sector size; physical media uses verified device geometry. */
 #define LDTM_MEDIA_SECTOR_BYTES 512u
 int ldtm_canonicalize_device(const char *input, char *output, size_t output_capacity);
 int ldtm_is_whole_block_device(const char *device);

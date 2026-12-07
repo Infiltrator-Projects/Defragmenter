@@ -91,3 +91,7 @@ static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
 const LdtmFilesystemSpec *ldtm_specs(void) { return LDTM_SPECS; }
 size_t ldtm_spec_count(void) { return 44U; }
 
+
+size_t ldtm_provider_count(void){return ldtm_spec_count();}
+size_t ldtm_blocked_provider_count(void){return 0;}
+const char *ldtm_blocked_provider_detail(size_t i){(void)i;return NULL;}

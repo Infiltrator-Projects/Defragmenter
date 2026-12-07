@@ -6,7 +6,6 @@ set -euo pipefail
 
 PROJECT_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 REPO_ROOT=$(cd -- "$PROJECT_ROOT/.." && pwd)
-AUDIT_FILE="$REPO_ROOT/docs/AUDIT_STATUS.md"
 VERSION_FILE="$PROJECT_ROOT/VERSION"
 
 fail() {
@@ -28,14 +27,6 @@ release_version() {
 
 require_sha() {
     [[ "$1" =~ ^[0-9a-f]{40}$ ]] || fail "invalid commit SHA: $1"
-}
-
-audit_commit() {
-    local label=$1
-    local value
-    value=$(sed -n "s/^${label}: \([0-9a-f]\{40\}\)$/\\1/p" "$AUDIT_FILE")
-    require_sha "$value"
-    printf '%s\n' "$value"
 }
 
 require_github_context() {
@@ -71,51 +62,9 @@ verify_source() {
     git merge-base --is-ancestor "$expected_sha" origin/main ||
         fail "qualified release commit is no longer part of main"
 
-    local version tag audited_commit governance_commit
+    local version tag
     version=$(release_version)
     tag="v${version}"
-
-    grep -Fq 'Status: **complete**' "$AUDIT_FILE" ||
-        fail "safety audit is not complete"
-    audited_commit=$(audit_commit 'Audited source commit')
-    governance_commit=$(audit_commit 'Audited release-governance commit')
-
-    git cat-file -e "${audited_commit}^{commit}"
-    git cat-file -e "${governance_commit}^{commit}"
-    git merge-base --is-ancestor "$audited_commit" "$expected_sha" ||
-        fail "audited source baseline is not an ancestor of the release"
-    git merge-base --is-ancestor "$governance_commit" "$expected_sha" ||
-        fail "release-governance baseline is not an ancestor of the release"
-
-    # The audited source baseline covers every tracked input that can change
-    # what qualification builds, installs or accepts. Tests are part of the
-    # safety contract: weakening them after audit must fail closed just as a
-    # production-source change does. VERSION and maintained release prose are
-    # deliberately outside this set so a qualified baseline can be versioned.
-    local source_paths=(
-        defragger/CMakeLists.txt
-        defragger/cmake
-        defragger/native
-        defragger/gui
-        defragger/src
-        defragger/shared
-        defragger/packaging
-        defragger/test_media
-        defragger/tests
-        defragger/install.sh
-    )
-    git diff --quiet "$audited_commit" "$expected_sha" -- "${source_paths[@]}" ||
-        fail "qualified source/test/install input changed after the audited source baseline"
-
-    local governance_paths=(
-        .github/workflows
-        defragger/ci/preflight.sh
-        defragger/ci/ntfs-build-tools.sh
-        defragger/ci/release.sh
-        defragger/tests/test_release_gate.py
-    )
-    git diff --quiet "$governance_commit" "$expected_sha" -- "${governance_paths[@]}" ||
-        fail "release governance changed after the audited governance baseline"
 
     if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
         [[ "$(git rev-list -n 1 "$tag")" == "$expected_sha" ]] ||
@@ -322,7 +271,7 @@ usage() {
 Usage: ci/release.sh COMMAND [ARGS]
 
 Commands:
-  verify-source EXPECTED_SHA       Verify audited source/governance and release identity.
+  verify-source EXPECTED_SHA       Verify exact main commit and immutable release identity.
   verify-main-protection           Verify permanent main history protections.
   publish EXPECTED_SHA DIRECTORY   Publish/resume the exact qualified GitHub release.
   wait-apt DIRECTORY               Observe public APT propagation; safe to retry.

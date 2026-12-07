@@ -23,7 +23,7 @@ install -m 0600 "$first" "$temp/Filesystems/DUPLICATE.so"
 "$test_program" 0
 rm "$temp/Filesystems/DUPLICATE.so" "$temp/Filesystems/ANOTHER.so"
 install -m 0600 "$manual" "$temp/Filesystems/READ_ONLY.so"
-"$test_program" 2 manual
+"$test_program" 1 manual
 rm "$temp/Filesystems/READ_ONLY.so" "$temp/Filesystems/Z.so"
 "$test_program" 0
 echo 'TEST-MEDIA-DYNAMIC-COMMON-V2-CATALOGUE-PASS'

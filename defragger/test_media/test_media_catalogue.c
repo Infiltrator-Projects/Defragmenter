@@ -15,7 +15,9 @@
 static LdtmFilesystemSpec specs[LDTM_SPEC_LIMIT];
 static char ids[LDTM_SPEC_LIMIT][IFS_FS_MAX_FORMAT_ID+1u];
 static char labels[LDTM_SPEC_LIMIT][37]; /* GPT name: 36 UTF-16 code units */
-static size_t count;
+static size_t count,discovered;
+static char blocked[LDTM_SPEC_LIMIT][512];
+static size_t blocked_count;
 static pthread_once_t once=PTHREAD_ONCE_INIT;
 
 typedef struct {const char *id;IfsFsFormatProfileV2 profile;} ProfileQuery;
@@ -55,7 +57,8 @@ static int collect(void *unused,const char *id,uint64_t caps,uint64_t groups,uin
 {
     (void)media;
     (void)unused;(void)caps;(void)groups;
-    if(!ifs_fs_format_id_valid(id)||count==LDTM_SPEC_LIMIT)return -1;
+    if(!ifs_fs_format_id_valid(id)||discovered==LDTM_SPEC_LIMIT)return -1;
+    ++discovered;
     for(size_t i=0;i<count;i++)if(!strcmp(specs[i].key,id))return -1;
     char filename[64];
     if(ifs_filesystem_module_find_readonly_v2(id,filename,sizeof filename)!=0)return -1;
@@ -68,22 +71,32 @@ static int collect(void *unused,const char *id,uint64_t caps,uint64_t groups,uin
     ProfileQuery q={.id=id,.profile={.structure_bytes=sizeof(IfsFsFormatProfileV2)}};
     if(ifs_filesystem_module_call(id,filename,IFS_FS_COMMON_EXPORT_V2,profile_call,&q)==0){
         IfsFsFormatProfileV2 p=q.profile;
-        /* Fixed application workload, variable provider geometry. Prefer 2
-         * GiB, but obey the provider's minimum, recommendation and maximum.
-         * MiB-aligned GPT slots must fit the exact advertised geometry. */
+        /* Use the largest supported MiB-aligned volume, capped at 2 GiB.
+         * Never enlarge a partition beyond the cap to meet a recommendation.
+         * Leave room for filesystem metadata, fragmentation and growth. */
         uint64_t min=p.minimum_bytes/LDTM_MIB+(p.minimum_bytes%LDTM_MIB!=0);
-        uint64_t rec=p.recommended_bytes/LDTM_MIB+(p.recommended_bytes%LDTM_MIB!=0);
-        uint64_t max=p.maximum_bytes?p.maximum_bytes/LDTM_MIB:UINT32_MAX;
-        uint64_t size=rec>2048u?rec:2048u;
-        if(size>max)size=max;
-        if(size<min)size=min;
-        if(size&&size<=max&&size<=UINT32_MAX&&
+        uint64_t max=p.maximum_bytes?p.maximum_bytes/LDTM_MIB:2048u;
+        uint64_t size=max<2048u?max:2048u;
+        if(p.exact_block_bytes>LDTM_MIB){
+            uint64_t alignment=p.exact_block_bytes/LDTM_MIB;
+            size-=size%alignment;
+        }
+        if(size>=2u&&size>=min&&
            (!p.exact_block_bytes||!(size*LDTM_MIB%p.exact_block_bytes))){
             s.size_mib=(uint32_t)size;
-            s.payload_mib=p.layout==IFS_FS_LAYOUT_NO_NAMESPACE?0u:200u;
+            s.payload_mib=p.layout==IFS_FS_LAYOUT_NO_NAMESPACE?0u:
+                (uint32_t)(size/2u<200u?size/2u:200u);
             s.creator=p.layout==IFS_FS_LAYOUT_NO_NAMESPACE?LDTM_CREATOR_NO_NAMESPACE:LDTM_CREATOR_GENERIC_V2;
             s.note="Geometry and namespace from installed Common V2 format profile";
         }else s.note="Provider geometry cannot be represented by MiB-aligned GPT test slots";
+    }
+    char detail[384]={0};
+    /* Installed/readable is not synonymous with media-creation capable.
+     * Only providers that really pass the creation capability check enter
+     * the partition layout; preserve explicit diagnostics for the others. */
+    if(!ldtm_spec_creator_available(&s,detail,sizeof detail)){
+        (void)snprintf(blocked[blocked_count++],sizeof blocked[0],"%s: %s",id,detail);
+        return 0;
     }
     specs[count++]=s;
     return 0;
@@ -94,10 +107,20 @@ static void discover(void)
 {
     /* Duplicate ownership, overflow or inaccessible authority invalidates
      * the entire snapshot instead of silently constructing a partial disk. */
-    if(ifs_filesystem_module_visit_v2(collect,NULL)!=0){count=0;return;}
+    if(ifs_filesystem_module_visit_v2(collect,NULL)!=0){
+        count=0;blocked_count=0;
+        (void)snprintf(blocked[blocked_count++],sizeof blocked[0],"Provider inventory ambiguous or unavailable");return;
+    }
     qsort(specs,count,sizeof specs[0],compare);
 }
 const LdtmFilesystemSpec *ldtm_specs(void)
 {(void)pthread_once(&once,discover);return specs;}
 size_t ldtm_spec_count(void)
 {(void)pthread_once(&once,discover);return count;}
+
+size_t ldtm_provider_count(void)
+{(void)pthread_once(&once,discover);return discovered;}
+size_t ldtm_blocked_provider_count(void)
+{(void)pthread_once(&once,discover);return blocked_count;}
+const char *ldtm_blocked_provider_detail(size_t i)
+{(void)pthread_once(&once,discover);return i<blocked_count?blocked[i]:NULL;}

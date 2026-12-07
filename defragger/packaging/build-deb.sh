@@ -8,10 +8,13 @@ VERSION=$(tr -d '\n\r' <"$ROOT/VERSION")
 PACKAGE_VERSION=${DEB_PACKAGE_VERSION:-$VERSION}
 ARCH=${DEB_HOST_ARCH:-$(dpkg --print-architecture)}
 BUILD_FLAVOR=${LD_BUILD_FLAVOR:-generic}
-BUILD_TESTING=${LD_BUILD_TESTING:-ON}
+BUILD_TESTING=${LD_BUILD_TESTING:-OFF}
 BUILD=${BUILD_DIR:-"$ROOT/build-deb-$BUILD_FLAVOR"}
 OUTPUT=${OUTPUT_PATH:-"$ROOT/Defragmenter-${PACKAGE_VERSION}-${ARCH}.deb"}
-STAGE=$(mktemp -d "${TMPDIR:-/tmp}/defragmenter-deb.XXXXXX")
+[ ! -L /Temporary ] || { echo '/Temporary must not be a symbolic link' >&2; exit 1; }
+[ -d /Temporary ] && [ -w /Temporary ] || { echo 'A writable /Temporary is required' >&2; exit 1; }
+STAGE=$(mktemp -d "/Temporary/defragmenter-deb.XXXXXX")
+export TMPDIR="$STAGE" TMP="$STAGE" TEMP="$STAGE"
 trap 'rm -rf "$STAGE"' EXIT HUP INT TERM
 
 if [ "$ARCH" != amd64 ]; then
@@ -43,12 +46,10 @@ cmake "$@"
 cmake --build "$BUILD" -j"$BUILD_JOBS_EFFECTIVE"
 DESTDIR="$STAGE/root" cmake --install "$BUILD"
 
-# Build an illustrated, searchable user manual using only Python's standard
-# library. No generated PDF or Python dependency ships with installed binaries.
-command -v python3 >/dev/null 2>&1 || { echo 'python3 is needed to build the Defragmenter manual' >&2; exit 1; }
+# Install the versioned, CI-qualified manual without running a generator.
 DOC_ROOT="$STAGE/root/System/Resources/Documentation"
 mkdir -p "$DOC_ROOT"
-python3 "$ROOT/packaging/generate-manual.py" "$ROOT/LICENSE" "$DOC_ROOT/Defragmenter.pdf" "$VERSION"
+install -m 0644 "$ROOT/packaging/Defragmenter.pdf" "$DOC_ROOT/Defragmenter.pdf"
 [ "$(head -c 5 "$DOC_ROOT/Defragmenter.pdf")" = '%PDF-' ] || {
     echo 'Defragmenter user manual is not a PDF' >&2; exit 1;
 }

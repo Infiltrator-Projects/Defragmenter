@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* Exercise the real state parser and corpus verifier. This translation unit
  * deliberately includes the worker so no permissive test-only parser exists. */
+#define LDTM_DEVELOPMENT_FIXTURES 1
 #include "../test_media/test_media_worker.c"
 
 #define CHECK(test)                                                                                \

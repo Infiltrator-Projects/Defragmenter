@@ -13,13 +13,13 @@ permissions:
   contents: read
 concurrency:
   group: defrag-v2-project-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   qualify:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           submodules: recursive
       - name: Install native C/C++ and GTK build requirements
@@ -28,7 +28,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake pkg-config libgtk-3-dev \
             libssl-dev libsqlite3-dev libext2fs-dev \
-            binutils
+            binutils xvfb xauth
       - name: Configure complete Common V2 native application
         run: |
           cmake -S defragger -B defragger/build \
@@ -45,7 +45,7 @@ jobs:
             -R '^defragmenter-strict-common-v2-host$'
       - name: Verify generic corpus and application policy contracts
         run: |
-          ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-(core|corpus-contract|catalogue|install)$'
+          ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-(core|corpus-contract|catalogue|install|gui)$'
       - name: Verify actual Common V2 mapping presentation and desktop mutation policy
         run: |
           ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-(cpp-runtime|desktop-policy|helper-policy)$'
@@ -99,3 +99,121 @@ jobs:
     uses: ./.github/workflows/ufs-v2-consumer.yml
   ffs-consumer:
     uses: ./.github/workflows/ffs-v2-consumer.yml
+
+  package-candidate:
+    name: Build and verify normal DEB and native RUN candidate
+    outputs:
+      publish: ${{ steps.intent.outputs.publish }}
+    needs: [qualify, ufs-consumer, ffs-consumer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Identify unpublished exact version
+        id: intent
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        working-directory: defragger
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]
+          tag_commit="$(git rev-parse -q --verify "refs/tags/v${version}^{commit}" 2>/dev/null || true)"
+          publish=false
+          if [[ -z "$tag_commit" || "$tag_commit" == "$GITHUB_SHA" ]]; then
+            publish=true
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config libgtk-3-dev libssl-dev libsqlite3-dev \
+            libext2fs-dev binutils dpkg-dev python3 gzip xz-utils ca-certificates \
+            gir1.2-gtk-3.0 policykit-1 desktop-file-utils udisks2 util-linux
+      - name: Provision /Temporary and validate immutable user manual
+        working-directory: defragger
+        run: |
+          sudo install -d -m 1777 /Temporary
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          pdftotext packaging/Defragmenter.pdf "$RUNNER_TEMP/guide.txt"
+          grep -F "Defragmenter / $(cat VERSION) / User manual" "$RUNNER_TEMP/guide.txt"
+          grep -F "GNU General Public License" "$RUNNER_TEMP/guide.txt"
+          if grep -En 'python[23]?|/tmp([/"]|$)|ctest' packaging/build-deb.sh packaging/local-run-header.sh.in; then exit 1; fi
+      - name: Build standard release installer pair
+        working-directory: defragger
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          mkdir -p release-artifacts
+          LD_BUILD_TESTING=OFF BUILD_JOBS=2 OUTPUT_PATH="$PWD/release-artifacts/Defragmenter-$version-amd64.deb" \
+            bash packaging/build-deb.sh
+          bash packaging/build-local-run.sh "$PWD/release-artifacts/Defragmenter-$version-local-folder.run"
+          (cd release-artifacts && sha256sum -- *.deb *.run > RELEASE_SHA256SUMS.txt)
+      - name: Verify CPU-native installer creates Debian-managed application
+        working-directory: defragger
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          bash release-artifacts/*.run --build-only --output "$RUNNER_TEMP/native"
+          test "$(dpkg-deb -f "$RUNNER_TEMP/native/"*.deb Version)" = "$version+native1"
+          test "$(dpkg-deb -f release-artifacts/*.deb Version)" = "$version"
+          for package in release-artifacts/*.deb "$RUNNER_TEMP/native/"*.deb; do
+            root=$(mktemp -d)
+            dpkg-deb -x "$package" "$root"
+            test -x "$root/Programs/defragmenter-test-media"
+            test -x "$root/Programs/defragmenter"
+            test -f "$root/System/Resources/Documentation/Defragmenter.pdf"
+            test ! -e "$root/System/Filesystems/Defragmenter"
+            "$root/Programs/defragmenter-test-media" --version | grep -F "$version"
+            ldd "$root/Programs/defragmenter-test-media" > "$root/linkage.txt"
+            if grep -F "not found" "$root/linkage.txt"; then exit 1; fi
+            if strings -a "$root/Programs/defragmenter-test-media" | grep -E 'defragmenter-provider-check[.]|defragmenter-recovery[.]|defragmenter-test-media[.]XXXXXX'; then
+              echo "Development fixtures present in packaged application" >&2
+              exit 1
+            fi
+            rm -rf "$root"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: defragmenter-release-${{ github.sha }}
+          path: defragger/release-artifacts/*
+          if-no-files-found: error
+          retention-days: 7
+
+  sanitizers:
+    name: Common V2 ASan / UBSan qualification
+    runs-on: [self-hosted, Linux, X64, linux-native, bigbedroom]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Verify existing self-hosted sanitizer prerequisites
+        run: defragger/ci/preflight.sh quality
+      - name: Compile existing Common V2 regression targets with sanitizers
+        run: |
+          cmake -S defragger -B defragger/build-sanitize \
+            -DLD_ENABLE_WERROR=ON -DLD_ENABLE_SANITIZERS=ON \
+            -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug \
+            -DOFS_DEFRAG_TEST_MODULE_PARENT="$PWD/module-root"
+          cmake --build defragger/build-sanitize --parallel 2
+      - name: Exercise current Common V2 host and application regressions
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          ctest --test-dir defragger/build-sanitize --output-on-failure --no-tests=error \
+            -R '^defragmenter-(strict-common-v2-host|test-media-(core|corpus-contract|catalogue|install|gui|missing-so)|cpp-runtime|desktop-policy|helper-policy)$'
+
+  publish-release:
+    name: Publish qualified release
+    needs: [package-candidate, sanitizers]
+    if: needs.package-candidate.outputs.publish == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      expected_sha: ${{ github.sha }}

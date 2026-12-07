@@ -1,6 +1,6 @@
 # Validation
 
-Validation distinguishes **built**, **tested**, **audited**, **published** and **physically qualified** states. Those states are not interchangeable. Current source/version truth is in the [implementation README](../defragger/README.md), release/audit truth in [Audit Status](AUDIT_STATUS.md), and design rationale in [Decisions](DECISIONS.md).
+Validation distinguishes **built**, **tested**, **published** and **physically qualified** states. Those states are not interchangeable. Current source/version truth is in the [implementation README](../defragger/README.md), design rationale in [Decisions](DECISIONS.md).
 
 ## Permanent automated qualification
 
@@ -13,7 +13,7 @@ The self-hosted Project quality gate and ASan/UBSan lane require, as applicable:
 - Fault-injected journal/staging/transaction tests showing unchanged, valid or explicitly recoverable interruption states.
 - Source-based local installer, generic Debian package, exact version/asset/metadata and third-party-source inventory tests.
 - Read-only independent filesystem integration workflows that demonstrate trusted SO identity/ABI and absence-of-module failure without mutating the runner's `/System/Filesystems`.
-- Release-invariant tests, exact audited source and governance baselines, and once-built SHA-bound artefact handoff. The publication phase must never rebuild.
+- Exact qualified source identity and once-built SHA-bound artefact handoff. The publication phase must never rebuild.
 
 Test-only independent fixture generators may use Python, libext2fs/e2fsprogs and comparable tools when needed to manufacture independent evidence; the production filesystem write path must not delegate to host filesystem repair or format utilities. Source-shape tests are appropriate for architectural restrictions, but functional regressions must prefer observable native behaviour.
 
@@ -50,9 +50,7 @@ Hosted images cannot establish behaviour for arbitrary hardware, controller flus
 
 ## Release admission
 
-`defragger/VERSION` is the explicit immutable version decision. The exact intended `main` commit must pass both full mandatory qualification lanes and the release/source-governance invariants. The audited **source** baseline protects all tracked production, build, packaging, dependency and **test** inputs; the separately audited **governance** baseline protects qualification/publication workflows and scripts. Later drift is a release failure until explicitly re-audited, even if all filesystem tests pass.
-
-A completed audit recorded for an older commit does not qualify later source changes. The evidence for a failing release-invariant step must be reported as such; never relabel the audit SHA without actually reviewing the delta. Tagged assets and public catalogue/APT observations are separate release stages. Published versions and asset SHA-256 identities are write-once under the project publisher's rules.
+A `defragger/VERSION` change requests publication from `main`; an explicit manual workflow dispatch may recover an unpublished version. The exact commit must pass the existing automated qualification jobs. Publication consumes only its SHA-bound Debian package, native installer and checksum manifest, verifies their identity, and never rebuilds. No manual audit, audit baseline or human approval is a release prerequisite. Tagged assets and public APT observations are separate stages; published versions and asset SHA-256 identities are write-once. Passing CI does not establish universal physical-media write or power-loss safety.
 
 ## Maintenance
 

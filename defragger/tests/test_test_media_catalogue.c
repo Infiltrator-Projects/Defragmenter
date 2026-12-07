@@ -8,6 +8,13 @@
 int main(int argc,char **argv)
 {
     CHECK(argc>=2);
+    LdtmFilesystemSpec small={.size_mib=127u,.payload_mib=63u};
+    LdtmFragmentProfile profile=ldtm_fragment_profile(&small);
+    CHECK(profile.files==8u && profile.chunk_kib==640u);
+    CHECK(ldtm_target_payload_bytes(&small)==UINT64_C(65536000));
+    CHECK(ldtm_target_payload_bytes(&small)<=(uint64_t)small.payload_mib*LDTM_MIB);
+    small.payload_mib=200u;
+    CHECK(ldtm_target_payload_bytes(&small)==200u*LDTM_MIB);
     size_t n=(size_t)strtoul(argv[1],NULL,10);
     CHECK(ldtm_spec_count()==n);
     char script[16384],digest[65],detail[256];
@@ -23,10 +30,12 @@ int main(int argc,char **argv)
     CHECK(!ldtm_find_spec("fat12"));
     CHECK(ldtm_catalogue_fingerprint(digest)==0&&strlen(digest)==64u);
     if(argc>2&&!strcmp(argv[2],"manual")){
-        const LdtmFilesystemSpec *manual=ldtm_find_spec("testv2");
-        CHECK(manual&&manual->creator==LDTM_CREATOR_MANUAL);
-        CHECK(!ldtm_required_modules_available(detail,sizeof detail));
-        CHECK(ldtm_build_sfdisk_script(script,sizeof script)!=0);
+        CHECK(!ldtm_find_spec("testv2"));
+        CHECK(ldtm_provider_count()==2u);
+        CHECK(ldtm_blocked_provider_count()==1u);
+        CHECK(strstr(ldtm_blocked_provider_detail(0),"testv2"));
+        CHECK(ldtm_required_modules_available(detail,sizeof detail));
+        CHECK(ldtm_build_sfdisk_script(script,sizeof script)==0);
     }else{
         CHECK(ldtm_required_modules_available(detail,sizeof detail));
         CHECK(ldtm_build_sfdisk_script(script,sizeof script)==0);

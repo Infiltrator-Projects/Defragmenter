@@ -46,8 +46,15 @@ LdtmFragmentProfile ldtm_fragment_profile(const LdtmFilesystemSpec *spec)
         .directory_second = 0U,
         .file_chunks = {2U, 3U, 5U, 8U, 13U, 17U, 22U, 30U},
     };
-    /* The generic corpus uses the same file-growth workload for every provider. */
-    (void)spec;
+    /* Preserve the same eight-file workload shape, but scale its chunks
+     * to the provider's selected payload budget. The chunk counts sum to
+     * 100. Round down to a 64 KiB multiple where possible; the independent
+     * extent and byte verifiers still have to prove the resulting corpus. */
+    if(spec && spec->payload_mib && spec->payload_mib<200u){
+        uint32_t kib=(spec->payload_mib*1024u)/100u;
+        if(kib>=64u)kib-=kib%64u;
+        profile.chunk_kib=kib;
+    }
     return profile;
 }
 

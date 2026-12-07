@@ -63,7 +63,7 @@ tail -n +"$PAYLOAD_LINE" "$RUN" | tar -tzf - >"$WORK/files.txt"
 grep -qx "defragmenter-${VERSION}/CMakeLists.txt" "$WORK/files.txt"
 grep -qx "defragmenter-${VERSION}/packaging/build-deb.sh" "$WORK/files.txt"
 grep -qx "defragmenter-${VERSION}/packaging/build-local-run.sh" "$WORK/files.txt"
-grep -qx "defragmenter-${VERSION}/packaging/generate-manual.py" "$WORK/files.txt"
+grep -qx "defragmenter-${VERSION}/packaging/Defragmenter.pdf" "$WORK/files.txt"
 grep -qx "defragmenter-${VERSION}/LICENSE" "$WORK/files.txt"
 grep -qx "defragmenter-${VERSION}/shared/infiltratr-common/VERSION" "$WORK/files.txt"
 grep -qx "defragmenter-${VERSION}/shared/infiltratr-common/src/core.c" "$WORK/files.txt"
@@ -73,16 +73,8 @@ if grep -Fq 'local-installer-untracked-sentinel.secret' "$WORK/files.txt" || \
     printf '%s\n' 'Local installer captured untracked runner state.' >&2
     exit 1
 fi
-# Allow only the one committed, audited, build-time PDF generator.
-# Print the exact offending archive entries so a failing qualification can
-# distinguish genuine payload contamination from an overbroad matcher.
-allowed="defragmenter-${VERSION}/packaging/generate-manual.py"
-[ "$(grep -xcF "$allowed" "$WORK/files.txt")" -eq 1 ] || {
-    printf '%s\n' 'Native installer must contain exactly one PDF generator.' >&2
-    exit 1
-}
-forbidden=$(grep -vxF "$allowed" "$WORK/files.txt" | \
-    grep -E '/(build[^/]*)/|__pycache__|[.]py$|[.]pyc$|[.]deb$|[.]run$|[.]zip$' || true)
+# Reject all Python sources, caches and generated build artifacts.
+forbidden=$(grep -E '/(build[^/]*)/|__pycache__|[.]py$|[.]pyc$|[.]deb$|[.]run$|[.]zip$' "$WORK/files.txt" || true)
 if [ -n "$forbidden" ]; then
     printf '%s\n' 'Generated local installer contains forbidden entries:' >&2
     printf '%s\n' "$forbidden" >&2
