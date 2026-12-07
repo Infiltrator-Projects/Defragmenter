@@ -664,13 +664,16 @@ static void reset_filesystem_rows(LdtmApp *app)
             set_filesystem_tile_status(app, index, "Waiting", tile_detail);
         }
     }
-    (void)snprintf(summary, sizeof(summary), "%u / %zu", ready, ldtm_spec_count());
+    (void)snprintf(summary, sizeof(summary), "%u / %zu", ready, ldtm_provider_count());
     gtk_label_set_text(GTK_LABEL(app->readiness_summary), summary);
     {
-        char *tip = g_strdup_printf("%u ready • %u unavailable • %u reserved",
-                                    ready, unavailable, manual);
-        gtk_widget_set_tooltip_text(app->readiness_summary, tip);
-        g_free(tip);
+        GString *tip = g_string_new(NULL);
+        g_string_append_printf(tip,"%u ready • %zu excluded • %u unavailable • %u reserved",
+            ready,ldtm_blocked_provider_count(),unavailable,manual);
+        for(size_t i=0;i<ldtm_blocked_provider_count();++i)
+            g_string_append_printf(tip,"\n%s",ldtm_blocked_provider_detail(i));
+        gtk_widget_set_tooltip_text(app->readiness_summary, tip->str);
+        g_string_free(tip,TRUE);
     }
     app->completed_rows = 0U;
     gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(app->progress), 0.0);

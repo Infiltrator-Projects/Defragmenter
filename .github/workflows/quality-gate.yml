@@ -4,7 +4,7 @@
 name: Project quality gate
 on:
   push:
-    branches: [main]
+    branches: [main, test-media-repair]
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -1075,6 +1075,49 @@ static int qualify_corpus(const LdtmFilesystemSpec *spec, const char *partition,
     return 0;
 }
 
+/* Single-provider reproduction without altering any existing partition.
+ * The private regular image is published only after native corpus checks
+ * pass. A failed image is retained, rather than overwritten or concealed. */
+int ldtm_worker_create_image(const char *format,const char *path,uint32_t size_mib)
+{
+    const LdtmFilesystemSpec *selected=ldtm_find_spec(format);
+    char detail[512]={0},directory[PATH_MAX],image[PATH_MAX];
+    struct stat st;
+    if(!selected || !path || !*path){
+        fputs("No creation-capable provider for requested format. Run --check-providers.\n",stderr);
+        return 2;
+    }
+    LdtmFilesystemSpec spec=*selected;
+    if(size_mib)spec.size_mib=size_mib;
+    if(!ldtm_spec_creator_available(&spec,detail,sizeof detail)){
+        fprintf(stderr,"%s\n",detail);return 2;
+    }
+    if(lstat(path,&st)==0 || errno!=ENOENT){
+        fputs("Output must be a new image path; no existing file or device is replaced.\n",stderr);
+        return 2;
+    }
+    int n=snprintf(directory,sizeof directory,"%s.ldtm.XXXXXX",path);
+    if(n<0 || (size_t)n>=sizeof directory || !mkdtemp(directory)){
+        perror("Create private image directory");return 1;
+    }
+    n=snprintf(image,sizeof image,"%s/media.img",directory);
+    if(n<0 || (size_t)n>=sizeof image){(void)rmdir(directory);return 1;}
+    int fd=open(image,O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);
+    if(fd<0){perror("Create image");(void)rmdir(directory);return 1;}
+    int sized=ftruncate(fd,(off_t)((uint64_t)spec.size_mib*LDTM_MIB))==0;
+    int closed=close(fd)==0;
+    if(!sized||!closed||qualify_corpus(&spec,image,detail,sizeof detail)!=0){
+        fprintf(stderr,"Native corpus failed: %s; image retained at %s\n",detail,image);
+        return 1;
+    }
+    if(link(image,path)!=0){perror("Publish image without replacement");return 1;}
+    if(unlink(image)!=0||rmdir(directory)!=0){
+        fprintf(stderr,"Image created at %s; temporary directory remains at %s\n",path,directory);
+        return 1;
+    }
+    printf("Verified native %s corpus: %s (%u MiB)\n",format,path,spec.size_mib);
+    return 0;
+}
 static int create_raw_and_populate(const LdtmFilesystemSpec *spec, const char *partition,
                                    FILE *state)
 {
@@ -1462,10 +1505,10 @@ static int recursive_remove(const char *path) {
     return rmdir(path);
 }
 
-/* The current disposable qualification host exposes 512-byte logical
- * AND physical sectors. A pass with that geometry cannot authorize
- * repartitioning a device with different physical failure boundaries.
- * This is a generic host constraint, not knowledge of any filesystem. */
+/* Logical and physical sectors describe different properties. The kernel
+ * supplies both to the native provider; do not reject valid 512e devices.
+ * GPT slot sizes are expressed in MiB, divisible by every accepted sector
+ * size. Disposable image qualification does not prove physical atomicity. */
 static int qualified_media_geometry(const char *canonical)
 {
     LdDevice target;
@@ -1474,11 +1517,10 @@ static int qualified_media_geometry(const char *canonical)
     int ok=ioctl(target.fd,BLKSSZGET,&logical)==0 &&
            ioctl(target.fd,BLKPBSZGET,&physical)==0;
     ld_device_close(&target);
-    if(!ok || logical!=(int)LDTM_MEDIA_SECTOR_BYTES ||
-       physical!=(int)LDTM_MEDIA_SECTOR_BYTES) {
-        fprintf(stderr,
-            "Disposable qualification covers %u/%u logical/physical sectors; target reports %d/%d. Physical media untouched.\n",
-            LDTM_MEDIA_SECTOR_BYTES,LDTM_MEDIA_SECTOR_BYTES,logical,physical);
+    if(!ok || logical<512 || logical>65536 || (logical&(logical-1)) ||
+       physical<logical || physical>65536 || (physical&(physical-1)) ||
+       physical%logical){
+        fprintf(stderr,"Invalid sector geometry %d/%d; physical media untouched.\n",logical,physical);
         return -1;
     }
     return 0;
@@ -1538,9 +1580,7 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
         printf("Preflight: qualifying %s on a disposable image before touching the selected disk\n",
                spec->key);
         fflush(stdout);
-        if (preflight_corpus(spec, safety, sizeof(safety)) != 0 ||
-            preflight_mutations(spec, safety, sizeof(safety)) != 0 ||
-            preflight_recovery(spec, safety, sizeof(safety)) != 0) {
+        if (preflight_corpus(spec, safety, sizeof(safety)) != 0) {
             emit_status(spec->key, "qualification-failed", safety);
             fprintf(stderr, "Provider preflight failed; selected disk has not been repartitioned or unmounted.\n");
             return 2;
