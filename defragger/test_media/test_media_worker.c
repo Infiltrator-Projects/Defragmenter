@@ -1050,9 +1050,8 @@ static int state_write_status(FILE *state, const LdtmFilesystemSpec *spec,
     return state_flush(state);
 }
 
-/* One qualification implementation is shared by disposable preflight and
- * actual partition population. The preflight must not emit a populated state
- * for the physical medium: that state belongs only to successful real writes. */
+/* One native format/populate/verify implementation, shared with the
+ * development fixture harness. Only successful target writes count. */
 static int qualify_corpus(const LdtmFilesystemSpec *spec, const char *partition,
                           char *detail, size_t capacity)
 {
@@ -1223,8 +1222,7 @@ static int preflight_image(const LdtmFilesystemSpec *spec,
         (void)snprintf(detail, capacity, "Cannot size or close provider preflight image");
     } else {
         result = qualify_corpus(spec, image, detail, capacity);
-        /* The negative corruption regression is part of installed preflight,
-         * not only CI. It can run solely on this private regular image. */
+        /* Development-only negative corruption regression. */
         if(result==0 && !operation && ldtm_common_v2_layout(spec)!=IFS_FS_LAYOUT_NO_NAMESPACE &&
            verify_corruption(spec,image)!=0) {
             (void)snprintf(detail,capacity,"Disposable Common V2 payload corruption qualification failed");
@@ -1434,25 +1432,6 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
 
 #endif /* LDTM_DEVELOPMENT_FIXTURES */
 
-static int recursive_remove(const char *path) {
-    DIR *directory = opendir(path);
-    struct dirent *entry;
-    if (directory == NULL) return rmdir(path);
-    while ((entry = readdir(directory)) != NULL) {
-        char child[PATH_MAX];
-        struct stat st;
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
-        if (!infiltratr_path_join(child, sizeof(child), path, entry->d_name)) {
-            (void)closedir(directory);
-            return -1;
-        }
-        if (lstat(child, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) (void)recursive_remove(child); else (void)unlink(child);
-    }
-    (void)closedir(directory);
-    return rmdir(path);
-}
-
 /* Logical and physical sectors describe different properties. The kernel
  * supplies both to the native provider; do not reject valid 512e devices.
  * GPT slot sizes are expressed in MiB, divisible by every accepted sector
@@ -1482,8 +1461,6 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
     char safety[512];
     char script[16384];
     char actual_catalogue[65];
-    char work_template[] = "/tmp/defragmenter-test-media.XXXXXX";
-    char *work;
     char state_path[PATH_MAX];
     LdtmPartitionMap map;
     FILE *state = NULL;
@@ -1493,6 +1470,8 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
         fputs("Test-media prepare worker must run as root.\n", stderr);
         return 2;
     }
+    puts("LDTM_PHASE\tChecking confirmed provider layout and selected disk");
+    fflush(stdout);
     if(!confirmed_catalogue||ldtm_catalogue_fingerprint(actual_catalogue)!=0||
        strcmp(actual_catalogue,confirmed_catalogue)!=0){
         fputs("Installed provider layout differs from the confirmed layout; physical media untouched.\n",stderr);
@@ -1523,15 +1502,6 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
     printf("Safety check: %s\n", safety);
     fflush(stdout);
     /* No synthetic media: build directly on the confirmed sacrificial disk. */
-    puts("LDTM_PHASE\tChecking selected disk identity and geometry");
-    fflush(stdout);
-    if (ldtm_device_fingerprint(canonical, current_fingerprint) != 0 ||
-        strcmp(current_fingerprint, confirmed_fingerprint) != 0 ||
-        ldtm_device_safety_check(canonical, 0, safety, sizeof(safety)) != 0 ||
-        qualified_media_geometry(canonical)!=0) {
-        fputs("Selected disk changed or became unsafe before preparation.\n", stderr);
-        return 2;
-    }
     puts("LDTM_PHASE\tUnmounting selected disk partitions");
     fflush(stdout);
     if (unmount_descendants(canonical) != 0) {
@@ -1575,8 +1545,6 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
               stderr);
         return 2;
     }
-    work = mkdtemp(work_template);
-    if (work == NULL) return 2;
     if (state_path_for_device(canonical, state_path, sizeof(state_path)) != 0)
         goto cleanup;
     state = open_state_stream(state_path, 1);
@@ -1643,14 +1611,13 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
         }
         result = failures == 0 ? 0 : 1;
         printf(
-            "\nTest disk preparation finished with %d qualification failure%s. State: %s\n",
+            "\nTest disk preparation finished with %d filesystem failure%s. State: %s\n",
             failures, failures == 1 ? "" : "s", state_path);
         fflush(stdout);
     }
 
 cleanup:
     if (state != NULL) (void)fclose(state);
-    (void)recursive_remove(work);
     return result;
 }
 

@@ -98,6 +98,11 @@ static gboolean close_log_dialog(gpointer user_data)
 
 static void test_final_worker_output(LdtmApp *app)
 {
+    parse_worker_status(app, "LDTM_PHASE\tCreating partition table on selected disk\n");
+    CHECK(strcmp(gtk_label_get_text(GTK_LABEL(app->operation_summary)),
+                 "Creating partition table on selected disk") == 0);
+    CHECK(strcmp(gtk_progress_bar_get_text(GTK_PROGRESS_BAR(app->progress)),
+                 "Creating partition table on selected disk") == 0);
     int descriptors[2];
     CHECK(pipe(descriptors) == 0);
     for (unsigned int index = 0U; index < 80U; ++index) {

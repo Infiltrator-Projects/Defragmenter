@@ -66,6 +66,7 @@ typedef struct {
     guint completed_rows;
     char active_operation[16];
     gboolean worker_running;
+    gboolean confirming_build;
     gboolean discovering_devices;
     gboolean shutting_down;
 } LdtmApp;
@@ -377,7 +378,7 @@ static void update_interaction_controls(LdtmApp *app)
 {
     GtkTreeIter iter;
     gboolean safe = FALSE;
-    const gboolean idle = !app->worker_running && !app->discovering_devices;
+    const gboolean idle = !app->worker_running && !app->discovering_devices && !app->confirming_build;
     if (gtk_combo_box_get_active_iter(app->device_combo, &iter))
         gtk_tree_model_get(GTK_TREE_MODEL(app->device_store), &iter,
                            LDTM_DEVICE_COL_SAFE, &safe, -1);
@@ -616,7 +617,8 @@ static gboolean confirmation_dialog(LdtmApp *app, const char *device)
     if (accept != NULL)
         gtk_style_context_add_class(gtk_widget_get_style_context(accept), "ldtm-destructive-action");
     gtk_widget_show_all(dialog);
-    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+    gtk_widget_grab_focus(entry);
     response = gtk_dialog_run(GTK_DIALOG(dialog));
     if (response == GTK_RESPONSE_ACCEPT &&
         g_strcmp0(gtk_entry_get_text(GTK_ENTRY(entry)), expected) == 0)
@@ -649,7 +651,7 @@ static void reset_filesystem_rows(LdtmApp *app)
             availability = "Reserved / manual"; ++manual;
             (void)snprintf(detail, sizeof(detail), "%s", spec->note);
         } else if (available) {
-            availability = "Preflight required"; ++ready;
+            availability = "Creator available"; ++ready;
             (void)snprintf(detail, sizeof(detail), "%s", creator_detail);
         } else {
             availability = "Creator unavailable"; ++unavailable;
@@ -865,9 +867,10 @@ static void prepare_results_for_operation(LdtmApp *app)
 static void build_clicked(GtkButton *button, gpointer user_data)
 {
     LdtmApp *app = (LdtmApp *)user_data;
-    char *device = selected_device(app);
     char fingerprint[65];
     (void)button;
+    if (app->worker_running || app->confirming_build || app->discovering_devices || app->shutting_down) return;
+    char *device = selected_device(app);
     if (device == NULL) return;
     if (ldtm_device_fingerprint(device, fingerprint) != 0) {
         show_message(GTK_WINDOW(app->window), GTK_MESSAGE_ERROR,
@@ -875,12 +878,17 @@ static void build_clicked(GtkButton *button, gpointer user_data)
                      "The disk identity could not be read. No disk changes were made.");
         g_free(device); return;
     }
-    if (confirmation_dialog(app, device)) {
+    app->confirming_build = TRUE;
+    update_interaction_controls(app);
+    const gboolean confirmed = confirmation_dialog(app, device);
+    app->confirming_build = FALSE;
+    if (confirmed) {
         gtk_text_buffer_set_text(app->log_buffer, "", -1);
         prepare_results_for_operation(app);
         append_log(app, "Preparing destructive filesystem test media...\n");
         (void)spawn_worker(app, "prepare", device, TRUE, fingerprint);
     }
+    update_interaction_controls(app);
     g_free(device);
 }
 

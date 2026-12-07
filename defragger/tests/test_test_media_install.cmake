@@ -31,6 +31,15 @@ foreach(_path IN ITEMS
     endif()
 endforeach()
 
+# Installed Test Media must not contain development-only image creation or
+# recovery fault-injection code. These literals uniquely identify the private
+# disposable-image routines and the old redundant scratch directory.
+file(STRINGS "${_root}/Programs/defragmenter-test-media" _image_fixture_strings
+    REGEX "defragmenter-provider-check[.]|defragmenter-recovery[.]|defragmenter-test-media[.]XXXXXX|Disposable Common V2 payload corruption qualification")
+if(_image_fixture_strings)
+    message(FATAL_ERROR "Installed Test Media includes development fixture code: ${_image_fixture_strings}")
+endif()
+
 # CMake only stages binaries and resources. The Debian builder creates the
 # one flat Defragmenter.pdf *after* this cmake --install step. The standalone
 # package and native-RUN tests assert the document's presence and identity.
