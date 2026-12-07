@@ -32,19 +32,20 @@ jobs:
           set -euo pipefail
           mkdir -p module-root/Filesystems
           for bits in 12 16 32; do
-            if [ "$bits" = 12 ]; then
-              git clone https://github.com/Infiltrator-Projects/Filesystem-FAT12.git fat12-provider
-              git -C fat12-provider checkout --detach 3c572fe919af599b6a4e91b9e6a5d7b0087fef78
+            if [ "$bits" != 32 ]; then
+              case "$bits" in
+                12) revision=3c572fe919af599b6a4e91b9e6a5d7b0087fef78 ;;
+                16) revision=b98fda510a3134551ec57d2bac86284f8d473053 ;;
+              esac
+              git clone "https://github.com/Infiltrator-Projects/Filesystem-FAT$bits.git" "fat$bits-provider"
+              git -C "fat$bits-provider" checkout --detach "$revision"
               sudo install -d -m 1777 /Temporary
-              make -C fat12-provider all
-              install -m 0644 fat12-provider/build/FAT12.so module-root/Filesystems/FAT12.so
+              make -C "fat$bits-provider" all
+              install -m 0644 "fat$bits-provider/build/FAT$bits.so" "module-root/Filesystems/FAT$bits.so"
               continue
             fi
             mkdir -p "dist/$bits" "pkg/$bits"
-            case "$bits" in
-              16) tag=v1.0.0 ;;
-              32) tag=v0.1.26 ;;
-            esac
+            tag=v0.1.26
             gh release download "$tag" -R "Infiltrator-Projects/Filesystem-FAT$bits" -p '*.deb' -D "dist/$bits"
             test "$(find "dist/$bits" -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
             dpkg-deb -x "dist/$bits/"*.deb "pkg/$bits"
