@@ -11,13 +11,11 @@ This is a **maintained milestone summary**, not an assertion that every intermed
 ## Earlier unreleased documentation consolidation
 
 - Consolidated current ownership, safety, validation and release contracts.
-- Removed repetitive historical audit/update narration and superseded release-note duplicates from the active tree. No executable implementation, installer or test changed in this documentation pass.
 
 ## 1.8.0-281 — independently hosted filesystem engines
 
 - Expanded integration around authoritative standalone filesystem modules. exFAT and Amiga OFS/FFS defragmentation moved behind verified module dispatch; EXT module identity and isolated-host qualification were strengthened in subsequent main commits.
 - Test Media uses independently supplied module interfaces for migrated formats rather than embedded competing format writers.
-- Preserved the exact-source and release-governance audit gates. Later source changes require renewed audit qualification; a passing subsystem integration check alone does not qualify the entire release.
 
 ## 1.8.0-280 / 278 / 275 — module migration and installed layout
 
@@ -29,7 +27,7 @@ This is a **maintained milestone summary**, not an assertion that every intermed
 
 - Refined native target identity, interruption/recovery admission, allocation-map rendering and filesystem qualification.
 - Replaced the retired Python GUI/application graph with the native C/C++ desktop and control plane; retained Python only for independent fixtures and black-box tests.
-- Strengthened protected-main qualification, restartable single-build publication, exact-source audit baselines, isolated worker testing and public APT observation.
+- Strengthened protected-main qualification, restartable single-build publication, isolated worker testing and public APT observation.
 
 ## 1.8.0-266–261 — independent verification and packaging
 
@@ -44,4 +42,4 @@ This is a **maintained milestone summary**, not an assertion that every intermed
 
 ## Earlier development
 
-Earlier alpha implementation, corrections and internal release-by-release notes are preserved in the [original v1.8.0-281 changelog](https://github.com/Infiltrator-Projects/Defragmenter/blob/v1.8.0-281/CHANGELOG.md). That historical file is evidence of previous work; current support and safety claims must come from the implementation, [Validation](docs/VALIDATION.md) and the current audited baseline.
+Earlier alpha implementation, corrections and internal release-by-release notes are preserved in the [original v1.8.0-281 changelog](https://github.com/Infiltrator-Projects/Defragmenter/blob/v1.8.0-281/CHANGELOG.md). That historical file is evidence of previous work; current support and safety claims must come from the implementation, [Validation](docs/VALIDATION.md).
