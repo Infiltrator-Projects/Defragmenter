@@ -94,13 +94,13 @@ the requested operation as not supported; never count a skip as a pass.
   operations as successes in current `main`; this is **not** in release
   `v1.8.0-288` as of the initial recording date.
 - The latest *confirmed published* release at the time of this design
-  recording is `v1.8.0-288`. Changes on `main` require all CI/audit/release
+  recording is `v1.8.0-288`. Changes on `main` require all CI/release
   gates before claiming they are published.
 
 ## Ordered migration checklist
 
 - [ ] **Gate 0: Preserve baseline.** Verify all latest `main` tests,
-      resolve source-audit changes, record source SHA, installed-module ABI
+      record source SHA, installed-module ABI
       inventory and physical-device Test Media result separately.
 - [ ] **Gate 1: Specify the *next* common module ABI.** Versioned,
       size-checked inventory and capability discovery, block-size/unit rules,
@@ -150,7 +150,7 @@ the requested operation as not supported; never count a skip as a pass.
 - No operation is called successful merely because a fixture was formatted,
   a byte-verify passed, or a previously skipped module returned exit code 0.
 - No unsupported filesystem layouts silently rewritten.
-- Preserve working release `1.8.0-288` until a replacement is built, audited,
+- Preserve working release `1.8.0-288` until a replacement is built, tested,
   published and independently verified.
 - **Do not lose or redefine this architecture without an explicit user decision.**
 

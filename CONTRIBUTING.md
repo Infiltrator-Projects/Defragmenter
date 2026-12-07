@@ -10,7 +10,6 @@ Before changing code, read:
 - `docs/DESIGN.md`
 - `docs/DECISIONS.md`
 - `docs/VALIDATION.md`
-- `docs/AUDIT_STATUS.md`
 - `defragger/README.md`
 
 Engineering rules:

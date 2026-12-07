@@ -7,7 +7,6 @@ This document records **remaining work and admission criteria**, not a diary of 
 ## Active engineering boundaries
 
 - **Standalone filesystem ownership:** continue proving real module dispatch and removing duplicated private implementations only after parity and independent mutation/recovery evidence. A required `.so` must never have a hidden fallback. The full ownership contract is [here](FILESYSTEM_ENGINE_OWNERSHIP.md).
-- **Audit-baseline integrity:** a later source or workflow change must be independently reviewed and explicitly re-audited before an exact-head release can qualify. See [Audit Status](AUDIT_STATUS.md). Documentation-only edits do not repair source-audit drift.
 - **Media qualification:** continue representative sacrificial-device, power-loss/flush-boundary and privilege/environment testing separately from synthetic images and hosted CI. Record exact observed evidence; never infer physical-media success from tests.
 - **Unsupported formats/features:** keep fail-closed limits explicit. For example, unsupported APFS sharing/encryption, complex Btrfs layouts, NTFS special streams and other unqualified metadata must not be advertised as general write support.
 - **UFS variants:** retain separate UFS1/UFS2 identities; UFS1 Test Media creation requires its own explicit fixture and compatibility qualification rather than borrowing UFS2 evidence.

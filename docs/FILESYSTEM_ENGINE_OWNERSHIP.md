@@ -87,4 +87,4 @@ The 21-slot Test Media corpus is application-owned as deterministic **test data*
 
 `/System/Filesystems/*.so` holds independently installed filesystem engines. `/System/Commands/Defragmenter/` holds Defragmenter's **private process executables** (operation engine, mapper, format hosts and privileged helper). They have different owners and are not interchangeable. Defragmenter packaging and InfiltratorOS verification both use these paths.
 
-See [Architecture](ARCHITECTURE.md), [Validation](VALIDATION.md) and the [audited release baseline](AUDIT_STATUS.md).
+See [Architecture](ARCHITECTURE.md) and [Validation](VALIDATION.md).

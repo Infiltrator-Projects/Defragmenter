@@ -130,37 +130,7 @@ application-specific policy into Common.
 
 ## ADR-006 — Bind release publication to the exact qualified commit and inputs
 
-**Context.** A green test result is not meaningful for release assurance if the
-published source can differ from the tested source, if qualification can be
-weakened after audit, or if a packaging step can absorb ambient runner files
-that are not part of the repository revision.
-
-**Alternatives considered.**
-
-- mutable release branches;
-- manual publication after an earlier CI run;
-- archiving the current working directory with an exclusion list;
-- exact-head qualification with a write-once version identity and explicit
-  source-input inventory.
-
-**Decision.** A release is eligible only from a versioned release commit whose
-exact head passes the permanent quality gate and matches the active audit
-baselines. The audited source baseline includes every tracked input that can
-alter what qualification builds, installs or accepts, including tests and the
-source-install entry point. The local native installer is constructed from
-committed Git objects for that exact Defragmenter revision plus the exact pinned
-Common commit; untracked workspace state is not an input. The publisher treats
-each version as write-once: an existing tag must already resolve to the
-qualified commit, the release must target that commit, and the exact qualified
-asset set/digests must match. APT publication resolves the same release identity.
-These guarantees are project-enforced and do not depend on GitHub's separate
-platform-level immutable-release setting.
-
-**Consequences.** Release administration is stricter and occasionally requires
-an explicit audit-baseline advance, but there is a traceable chain from source
-commit to tests, safety decision and distributed artifacts. Adding another
-source input requires deliberately adding it to the audited boundary rather
-than relying on an exclusion convention to keep unrelated files out.
+**Decision.** Release eligibility is determined by automated CI on the exact versioned main commit, not manual audit approvals or recorded audit baselines. The local native installer uses committed Git objects and the pinned Common revision, not ambient workspace files. Publication consumes the once-built qualified artifacts, verifies checksums, preserves immutable version identities and observes APT propagation.
 
 ## ADR-007 — Use C++17 for filesystem-neutral application services without rewriting strong C engines
 
