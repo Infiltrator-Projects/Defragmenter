@@ -636,12 +636,13 @@ static void reset_filesystem_rows(LdtmApp *app)
         const char *availability;
         (void)snprintf(size, sizeof(size), "%u MiB", spec->size_mib);
         if (spec->payload_mib == 0U) (void)snprintf(payload, sizeof(payload), "—");
-        else (void)snprintf(payload, sizeof(payload), "%u MiB", spec->payload_mib);
+        else (void)snprintf(payload, sizeof(payload), "%.1f MiB",
+            (double)ldtm_target_payload_bytes(spec)/(double)LDTM_MIB);
         if (spec->creator == LDTM_CREATOR_MANUAL) {
             availability = "Reserved / manual"; ++manual;
             (void)snprintf(detail, sizeof(detail), "%s", spec->note);
         } else if (available) {
-            availability = "Ready"; ++ready;
+            availability = "Preflight required"; ++ready;
             (void)snprintf(detail, sizeof(detail), "%s", creator_detail);
         } else {
             availability = "Creator unavailable"; ++unavailable;
@@ -668,7 +669,7 @@ static void reset_filesystem_rows(LdtmApp *app)
     gtk_label_set_text(GTK_LABEL(app->readiness_summary), summary);
     {
         GString *tip = g_string_new(NULL);
-        g_string_append_printf(tip,"%u ready • %zu excluded • %u unavailable • %u reserved",
+        g_string_append_printf(tip,"%u capability-ready • %zu excluded • %u unavailable • %u reserved",
             ready,ldtm_blocked_provider_count(),unavailable,manual);
         for(size_t i=0;i<ldtm_blocked_provider_count();++i)
             g_string_append_printf(tip,"\n%s",ldtm_blocked_provider_detail(i));
@@ -1271,13 +1272,13 @@ static void create_test_media_window(LdtmApp *app)
     gtk_widget_set_valign(facts, GTK_ALIGN_CENTER);
     GtkWidget *ready = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_style_context_add_class(gtk_widget_get_style_context(ready), "ldtm-ready-badge");
-    gtk_box_pack_start(GTK_BOX(ready), make_label("Creators ready", NULL), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(ready), make_label("Creators available", NULL), FALSE, FALSE, 0);
     char layout_copy[96];
     snprintf(layout_copy, sizeof(layout_copy), "0 / %zu", ldtm_spec_count());
     app->readiness_summary = make_label(layout_copy, "ldtm-ready-count");
     gtk_box_pack_end(GTK_BOX(ready), app->readiness_summary, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(facts), ready, FALSE, FALSE, 0);
-    snprintf(layout_copy, sizeof(layout_copy), "%zu layouts  •  200 MiB per data slot", ldtm_spec_count());
+    snprintf(layout_copy, sizeof(layout_copy), "%zu layouts  •  provider-sized payloads", ldtm_spec_count());
     gtk_box_pack_start(GTK_BOX(facts), make_label(layout_copy, "ldtm-layout-facts"), FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(banner), facts, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(shell), hero, FALSE, FALSE, 0);

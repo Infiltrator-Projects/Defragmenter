@@ -8,6 +8,13 @@
 int main(int argc,char **argv)
 {
     CHECK(argc>=2);
+    LdtmFilesystemSpec small={.size_mib=127u,.payload_mib=63u};
+    LdtmFragmentProfile profile=ldtm_fragment_profile(&small);
+    CHECK(profile.files==8u && profile.chunk_kib==640u);
+    CHECK(ldtm_target_payload_bytes(&small)==UINT64_C(65536000));
+    CHECK(ldtm_target_payload_bytes(&small)<=(uint64_t)small.payload_mib*LDTM_MIB);
+    small.payload_mib=200u;
+    CHECK(ldtm_target_payload_bytes(&small)==200u*LDTM_MIB);
     size_t n=(size_t)strtoul(argv[1],NULL,10);
     CHECK(ldtm_spec_count()==n);
     char script[16384],digest[65],detail[256];
