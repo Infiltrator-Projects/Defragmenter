@@ -4,8 +4,8 @@
 #include "test_media.h"
 
 static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
-    {"fat12", "LD_FAT12", 127U, 63U, LDTM_CREATOR_GENERIC_V2,
-     "Matches the qualified FAT12 native format profile and capped production corpus."},
+    {"fat12", "LD_FAT12", 255U, 200U, LDTM_CREATOR_GENERIC_V2,
+     "FAT12 extended 64 KiB allocation unit profile, below the FAT16 cluster-count boundary."},
     {"fat16", "LD_FAT16", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"fat32", "LD_FAT32", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"exfat", "LD_EXFAT", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
