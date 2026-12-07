@@ -3,6 +3,8 @@ name: FAT Common V2 fragmented Test Media qualification
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +33,12 @@ jobs:
           mkdir -p module-root/Filesystems
           for bits in 12 16 32; do
             mkdir -p "dist/$bits" "pkg/$bits"
-            gh release download -R "Infiltrator-Projects/Filesystem-FAT$bits" -p '*.deb' -D "dist/$bits"
+            case "$bits" in
+              12) tag=v1.0.2 ;;
+              16) tag=v1.0.0 ;;
+              32) tag=v0.1.26 ;;
+            esac
+            gh release download "$tag" -R "Infiltrator-Projects/Filesystem-FAT$bits" -p '*.deb' -D "dist/$bits"
             test "$(find "dist/$bits" -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
             dpkg-deb -x "dist/$bits/"*.deb "pkg/$bits"
             install -m 0644 "pkg/$bits/System/Filesystems/FAT$bits.so" "module-root/Filesystems/FAT$bits.so"

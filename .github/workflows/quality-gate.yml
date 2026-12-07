@@ -190,8 +190,11 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          submodules: recursive
+          submodules: false
+          persist-credentials: false
           fetch-depth: 0
+      - name: Materialize pinned Common source without checkout credential persistence
+        run: git submodule update --init --depth 1 -- defragger/shared/infiltratr-common
       - name: Verify existing self-hosted sanitizer prerequisites
         run: defragger/ci/preflight.sh quality
       - name: Compile existing Common V2 regression targets with sanitizers
