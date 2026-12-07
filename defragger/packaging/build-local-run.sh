@@ -16,7 +16,10 @@ VERSION=$(tr -d '\r\n' <"$ROOT/VERSION")
 NATIVE_PACKAGE_VERSION="${VERSION}+native1"
 OUTPUT=${1:-"$ROOT/Defragmenter-${VERSION}-local-folder.run"}
 TEMPLATE="$ROOT/packaging/local-run-header.sh.in"
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/defragmenter-run-build.XXXXXX")
+[ ! -L /Temporary ] || { echo '/Temporary must not be a symbolic link' >&2; exit 1; }
+[ -d /Temporary ] && [ -w /Temporary ] || { echo 'A writable /Temporary is required' >&2; exit 1; }
+WORK=$(mktemp -d "/Temporary/defragmenter-run-build.XXXXXX")
+export TMPDIR="$WORK" TMP="$WORK" TEMP="$WORK"
 COMMON_DIR="$ROOT/shared/infiltratr-common"
 COMMON_COMMIT=$(git -C "$REPO_ROOT" rev-parse HEAD:defragger/shared/infiltratr-common 2>/dev/null) || fail 'HEAD does not contain the Libraries gitlink'
 [ "${#COMMON_COMMIT}" -eq 40 ] || fail 'Libraries gitlink is not a commit object'
@@ -50,12 +53,9 @@ COMMON_STAGE="$STAGE/$PAYLOAD_BASENAME/shared/infiltratr-common"
 rm -rf "$COMMON_STAGE"
 mkdir -p "$COMMON_STAGE"
 git -C "$COMMON_DIR" archive --format=tar "$COMMON_COMMIT" | tar -xf - -C "$COMMON_STAGE"
-# Only the audited build-time generator survives source pruning.
-# Production code remains C/C++; test Python sources and caches are excluded.
-find "$STAGE/$PAYLOAD_BASENAME" -type f \( -name '*.py' -o -name '*.pyc' \) \
-    ! -path "$STAGE/$PAYLOAD_BASENAME/packaging/generate-manual.py" -delete
-[ -f "$STAGE/$PAYLOAD_BASENAME/packaging/generate-manual.py" ] || \
-    fail 'required build-time PDF generator missing from native RUN'
+# No Python code ships in the native installation source payload.
+find "$STAGE/$PAYLOAD_BASENAME" -type f \( -name '*.py' -o -name '*.pyc' \) -delete
+[ -f "$STAGE/$PAYLOAD_BASENAME/packaging/Defragmenter.pdf" ] || fail 'versioned user manual missing'
 find "$STAGE/$PAYLOAD_BASENAME" -type d -name '__pycache__' -prune -exec rm -rf '{}' +
 
 # The native installer no longer carries a private MB font archive. Its Debian

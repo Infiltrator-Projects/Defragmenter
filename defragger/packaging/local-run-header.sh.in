@@ -74,7 +74,7 @@ if [ -n "$INSTALLED_VERSION" ] && \
 fi
 
 MISSING=''
-for package in build-essential cmake dpkg-dev python3 \
+for package in build-essential cmake dpkg-dev \
                gir1.2-gtk-3.0 libgtk-3-dev policykit-1 ca-certificates \
                desktop-file-utils udisks2 util-linux \
                libsqlite3-dev libssl-dev; do
@@ -105,10 +105,14 @@ PAYLOAD_LINE=$(awk '/^__DEFRAGMENTER_PAYLOAD_BELOW__$/ { print NR + 1; exit }' "
 ACTUAL_SHA256=$(tail -n +"$PAYLOAD_LINE" "$0" | sha256sum | awk '{print $1}')
 [ "$ACTUAL_SHA256" = "$PAYLOAD_SHA256" ] || fail 'Embedded source checksum is invalid.'
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/defragmenter-native.XXXXXX")
+[ ! -L /Temporary ] || fail '/Temporary must not be a symbolic link'
+if [ ! -d /Temporary ]; then as_root install -d -m 1777 /Temporary; fi
+[ -w /Temporary ] || fail '/Temporary is not writable'
+WORK=$(mktemp -d "/Temporary/defragmenter-native.XXXXXX")
+export TMPDIR="$WORK" TMP="$WORK" TEMP="$WORK"
 cleanup() {
     case "$WORK" in
-        "${TMPDIR:-/tmp}"/defragmenter-native.*) rm -rf -- "$WORK" ;;
+        /Temporary/defragmenter-native.*) rm -rf -- "$WORK" ;;
     esac
 }
 trap cleanup EXIT HUP INT TERM
