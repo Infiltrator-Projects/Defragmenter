@@ -141,7 +141,7 @@ static int qualify_image_operation(const LdtmFilesystemSpec *spec,
     CHECK(run_production_defrag(spec,path,operation)==0);
     CHECK(require_fragmentation_state(spec,path,!strcmp(operation,"growth-defrag")?2:0,detail,sizeof(detail))==0);
     if(!strcmp(operation,"growth-defrag"))
-        puts("Independent Common V2 allocation map proved every nonempty file's 10% growth allocation is persistently reserved");
+        puts("Independent Common V2 allocation map proved a contiguous 10% free growth gap after every nonempty file");
     printf("%s: %s verified all corpus bytes and zero fragmented large files\n",
            spec->key,operation);
     return 0;

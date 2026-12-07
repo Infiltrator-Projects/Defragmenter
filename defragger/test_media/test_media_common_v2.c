@@ -529,7 +529,7 @@ static int verify_native_growth(const MediaV2 *m,const IfsFsModuleApiV2 *api,
         }
         /* An empty file has no data extent and no growth requirement.
          * Every nonempty corpus file, including boundary-size payloads,
-         * must independently prove its real persistent native allocation reservation. */
+         * must independently prove its real contiguous free growth space. */
         if(!ended)return -1;
         if(!length) {
             if(blocks || last)return -1;
@@ -566,10 +566,10 @@ static int verify_native_growth(const MediaV2 *m,const IfsFsModuleApiV2 *api,
                 }
                 if(!g->tail_owned || g->proved>=g->required || end<=g->end)continue;
                 if(g->started) {
-                    if(r->physical_offset!=g->start+g->proved || r->state!=IFS_FS_SPACE_RESERVED)
+                    if(r->physical_offset!=g->start+g->proved || r->state!=IFS_FS_SPACE_FREE)
                         return -1;
                 } else {
-                    if(r->state!=IFS_FS_SPACE_RESERVED) {
+                    if(r->state!=IFS_FS_SPACE_FREE) {
                         if(end-g->end>=unit)return -1;
                         continue;
                     }
@@ -595,7 +595,7 @@ static int verify_native_growth(const MediaV2 *m,const IfsFsModuleApiV2 *api,
         if(!g->required)continue;
         if(!g->tail_owned || !g->started || g->proved!=g->required ||
            g->required>capacity-g->start) {
-            fprintf(stderr,"%s: growth target %u tail %llu reserved %llu/%llu bytes (owned %d, started %d)\n",
+            fprintf(stderr,"%s: growth target %u tail %llu free gap %llu/%llu bytes (owned %d, started %d)\n",
                     provider(m->spec),i,(unsigned long long)g->end,
                     (unsigned long long)g->proved,(unsigned long long)g->required,g->tail_owned,g->started);
             return -1;

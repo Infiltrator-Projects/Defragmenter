@@ -438,11 +438,11 @@ static int require_fragmentation_state(const LdtmFilesystemSpec *spec,
     if(expect_fragmented==2) {
         if(ldtm_common_v2_verify_growth(spec,partition)!=0) {
             (void)snprintf(detail,detail_capacity,
-                "Canonical Common V2 allocation map did not prove every 10%% growth reserve");
+                "Canonical Common V2 allocation map did not prove every 10%% contiguous free growth gap");
             return -1;
         }
         (void)snprintf(detail,detail_capacity,
-            "Common V2 corpus bytes, contiguous files, integrity and every nonempty file's 10%% growth reserve verified");
+            "Common V2 corpus bytes, contiguous files, integrity and every nonempty file's 10%% contiguous free growth gap verified");
         return 0;
     }
     (void)snprintf(detail,detail_capacity,
