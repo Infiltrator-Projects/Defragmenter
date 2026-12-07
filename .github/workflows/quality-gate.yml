@@ -13,7 +13,7 @@ permissions:
   contents: read
 concurrency:
   group: defrag-v2-project-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   qualify:
     runs-on: ubuntu-24.04
@@ -162,6 +162,51 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: defragmenter-release-candidate-${{ github.sha }}
+          name: defragmenter-release-${{ github.sha }}
           path: defragger/release-artifacts/*
           if-no-files-found: error
+
+  release-intent:
+    name: Identify unpublished main release
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.intent.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+      - id: intent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version=$(tr -d '\r\n' < defragger/VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+              previous=$(git show "$BEFORE:defragger/VERSION" | tr -d '\r\n')
+              if [[ "$previous" == "$version" ]]; then
+                echo "publish=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+          fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if dpkg --compare-versions "$version" gt "${latest#v}"; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish-release:
+    name: Publish qualified release
+    needs: [qualify, ufs-consumer, ffs-consumer, package-candidate, release-intent]
+    if: needs.release-intent.outputs.publish == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      expected_sha: ${{ github.sha }}
