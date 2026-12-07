@@ -272,7 +272,9 @@ int main(int argc, char **argv)
     g_timeout_add(150U, layout_probe, &probe);
     gtk_main();
     CHECK(probe.phase == 5U);
-    g_object_unref(app.device_store);
-    g_object_unref(app.filesystem_store);
+    finish_gui(&app);
+    gtk_clipboard_clear(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
+    ldtm_release_mb_theme();
+    while (g_main_context_pending(NULL)) g_main_context_iteration(NULL, FALSE);
     return 0;
 }

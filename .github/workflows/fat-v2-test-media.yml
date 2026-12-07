@@ -34,7 +34,7 @@ jobs:
           for bits in 12 16 32; do
             if [ "$bits" != 32 ]; then
               case "$bits" in
-                12) revision=3c572fe919af599b6a4e91b9e6a5d7b0087fef78 ;;
+                12) revision=231c2246d25e2fa36c6f520c55a740f6a4a42480 ;;
                 16) revision=b98fda510a3134551ec57d2bac86284f8d473053 ;;
               esac
               git clone "https://github.com/Infiltrator-Projects/Filesystem-FAT$bits.git" "fat$bits-provider"
