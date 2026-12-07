@@ -76,7 +76,6 @@ int ldtm_is_reserved_partition_label(const char *label);
 int ldtm_worker_prepare(const char *device, const char *confirmed_device,
                         const char *confirmed_fingerprint, const char *confirmed_catalogue);
 int ldtm_worker_verify(const char *device);
-int ldtm_worker_create_image(const char *format,const char *path,uint32_t size_mib);
 int ldtm_worker_qualify(const char *device);
 void ldtm_apply_mb_theme(void);
 int ldtm_gui_main(int argc, char **argv);
