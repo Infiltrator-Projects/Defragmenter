@@ -1093,20 +1093,16 @@ static int create_raw_and_populate(const LdtmFilesystemSpec *spec, const char *p
     return state_write_status(state, spec, "populated", message);
 }
 
-/* Actual provider qualification before the destructive boundary. Use one
- * private, sparse, exact-size regular image at a time. Its filesystem bytes
- * are written exclusively by the provider, never by the application.
- * Failure (including insufficient scratch space) leaves the selected disk
- * untouched and its existing mounts intact. */
 static int run_production_defrag(const LdtmFilesystemSpec *spec,
     const char *partition, const char *operation);
 
+#ifdef LDTM_DEVELOPMENT_FIXTURES
+/* Disposable image creation and fault injection are development-only. */
 /* Independent negative qualification: obtain one verified payload location
  * from the installed provider's Common V2 extent map, damage one byte of
  * a disposable regular image, prove rejection, restore, and reverify.
  * This is intentional fault injection, not a filesystem implementation.
- * The installed worker calls it only on a newly created private image;
- * the physical-device paths never enter this function. */
+ * Only the development fixture executable can invoke this function. */
 typedef struct {
     const LdtmFilesystemSpec *spec;
     const char *path;
@@ -1262,10 +1258,7 @@ cleanup:
     return result;
 }
 
-/* Keep corpus-only qualification available for its dedicated regression.
- * Physical preparation additionally requires both mutation paths on separate
- * freshly formatted, independently fragmented disposable images. SWAP has
- * no files and is qualified by its applicable corpus/header operations. */
+/* Separate development regressions for corpus, mutation and recovery. */
 static int preflight_corpus(const LdtmFilesystemSpec *spec,
                             char *detail, size_t capacity)
 {
@@ -1366,10 +1359,7 @@ static int recovery_fixture_invoke(RecoveryFixture *f)
     return ifs_filesystem_module_call(id,module,IFS_FS_COMMON_EXPORT_V2,
                                      recovery_fixture_call,f);
 }
-/* The installed worker and CI use this identical, disposable recovery
- * qualification. Failure must occur before any physical device is unmounted
- * or modified. A provider that cannot replay a durable interrupted mutation
- * has not qualified for either destructive operation. */
+/* Development-only recovery qualification on disposable images. */
 static int preflight_recovery(const LdtmFilesystemSpec *spec,
                                char *detail,size_t capacity)
 {
@@ -1442,6 +1432,8 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
     (void)snprintf(detail,capacity,"Both Common V2 recovery policies passed");
     return 0;
 }
+
+#endif /* LDTM_DEVELOPMENT_FIXTURES */
 
 static int recursive_remove(const char *path) {
     DIR *directory = opendir(path);
@@ -1532,25 +1524,18 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
     if(qualified_media_geometry(canonical)!=0)return 2;
     printf("Safety check: %s\n", safety);
     fflush(stdout);
-    for (size_t n = 0U; n < ldtm_spec_count(); ++n) {
-        const LdtmFilesystemSpec *spec = &ldtm_specs()[n];
-        printf("Preflight: qualifying %s on a disposable image before touching the selected disk\n",
-               spec->key);
-        fflush(stdout);
-        if (preflight_corpus(spec, safety, sizeof(safety)) != 0) {
-            emit_status(spec->key, "qualification-failed", safety);
-            fprintf(stderr, "Provider preflight failed; selected disk has not been repartitioned or unmounted.\n");
-            return 2;
-        }
-    }
-    /* A long-running preflight cannot authorize a newly attached disk. */
+    /* No synthetic media: build directly on the confirmed sacrificial disk. */
+    puts("LDTM_PHASE\tChecking selected disk identity and geometry");
+    fflush(stdout);
     if (ldtm_device_fingerprint(canonical, current_fingerprint) != 0 ||
         strcmp(current_fingerprint, confirmed_fingerprint) != 0 ||
         ldtm_device_safety_check(canonical, 0, safety, sizeof(safety)) != 0 ||
         qualified_media_geometry(canonical)!=0) {
-        fputs("Selected disk changed or became unsafe during provider preflight.\n", stderr);
+        fputs("Selected disk changed or became unsafe before preparation.\n", stderr);
         return 2;
     }
+    puts("LDTM_PHASE\tUnmounting selected disk partitions");
+    fflush(stdout);
     if (unmount_descendants(canonical) != 0) {
         fputs("Unable to unmount all descendants.\n", stderr);
         return 2;
@@ -1578,11 +1563,15 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
               stderr);
         return 2;
     }
+    puts("LDTM_PHASE\tCreating partition table on selected disk");
+    fflush(stdout);
     if (ldtm_build_sfdisk_script(script, sizeof(script)) != 0) return 2;
     {
         const char *const argv[] = {"sfdisk", "--wipe", "never", "--wipe-partitions", "never", "--lock", canonical, NULL};
         if (run_process(argv, script, 0) != 0) return 2;
     }
+    puts("LDTM_PHASE\tWaiting for new partitions");
+    fflush(stdout);
     if (settle_partitions(canonical, &map) != 0) {
         fputs("New partition table did not settle into the complete labelled layout.\n",
               stderr);
@@ -1945,20 +1934,9 @@ int ldtm_worker_qualify(const char *device)
         return 2;
     }
     if(qualified_media_geometry(canonical)!=0)return 2;
-    /* Do not mutate a previously prepared disk until the currently installed
-     * providers have passed both destructive policies on disposable media.
-     * The provider package may have changed since Build Test Disk. */
-    for (size_t index = 0U; index < ldtm_spec_count(); ++index) {
-        const LdtmFilesystemSpec *spec = &ldtm_specs()[index];
-        if (!expected[index].populated ||
-            preflight_corpus(spec, safety, sizeof(safety)) != 0 ||
-            preflight_mutations(spec, safety, sizeof(safety)) != 0 ||
-            preflight_recovery(spec, safety, sizeof(safety)) != 0) {
-            fprintf(stderr, "Current disposable qualification failed for %s; physical media untouched.\n",
-                    spec->key);
-            return 2;
-        }
-    }
+    /* The selected test disk is the qualification target. Do not duplicate
+     * the workload in host-side files. Existing protected state and actual
+     * native operation/extent verification remain mandatory. */
     char current_fingerprint[LDTM_HASH_HEX];
     if (ldtm_device_fingerprint(canonical, current_fingerprint) != 0 ||
         strcmp(current_fingerprint, fingerprint) != 0 ||

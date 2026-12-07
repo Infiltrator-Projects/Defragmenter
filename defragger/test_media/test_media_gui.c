@@ -325,6 +325,13 @@ static void parse_worker_status(LdtmApp *app, const char *line)
             update_filesystem_status(app, fields[1], fields[2], fields[3]);
         }
         g_strfreev(fields);
+    } else if (g_str_has_prefix(line, "LDTM_PHASE\t")) {
+        char *message = g_strdup(line + strlen("LDTM_PHASE\t"));
+        g_strchomp(message);
+        gtk_label_set_text(GTK_LABEL(app->operation_summary), message);
+        gtk_widget_set_tooltip_text(app->operation_summary, message);
+        gtk_progress_bar_set_text(GTK_PROGRESS_BAR(app->progress), message);
+        g_free(message);
     } else if (g_str_has_prefix(line, "=== ")) {
         const char *start = line + 4;
         const char *end = strstr(start, " ===");
