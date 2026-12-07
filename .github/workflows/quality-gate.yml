@@ -28,7 +28,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake pkg-config libgtk-3-dev \
             libssl-dev libsqlite3-dev libext2fs-dev \
-            binutils
+            binutils xvfb xauth
       - name: Configure complete Common V2 native application
         run: |
           cmake -S defragger -B defragger/build \
@@ -45,7 +45,7 @@ jobs:
             -R '^defragmenter-strict-common-v2-host$'
       - name: Verify generic corpus and application policy contracts
         run: |
-          ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-(core|corpus-contract|catalogue|install)$'
+          ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-(core|corpus-contract|catalogue|install|gui)$'
       - name: Verify actual Common V2 mapping presentation and desktop mutation policy
         run: |
           ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-(cpp-runtime|desktop-policy|helper-policy)$'
@@ -99,3 +99,57 @@ jobs:
     uses: ./.github/workflows/ufs-v2-consumer.yml
   ffs-consumer:
     uses: ./.github/workflows/ffs-v2-consumer.yml
+
+  package-candidate:
+    name: Build and verify normal DEB and native RUN candidate
+    needs: [qualify, ufs-consumer, ffs-consumer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config libgtk-3-dev libssl-dev libsqlite3-dev \
+            libext2fs-dev binutils dpkg-dev python3 gzip xz-utils ca-certificates
+      - name: Build standard release installer pair
+        working-directory: defragger
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          mkdir -p release-artifacts
+          LD_BUILD_TESTING=OFF BUILD_JOBS=2 OUTPUT_PATH="$PWD/release-artifacts/Defragmenter-$version-amd64.deb" \
+            bash packaging/build-deb.sh
+          bash packaging/build-local-run.sh "$PWD/release-artifacts/Defragmenter-$version-local-folder.run"
+          (cd release-artifacts && sha256sum -- *.deb *.run > RELEASE_SHA256SUMS.txt)
+      - name: Verify CPU-native installer creates Debian-managed application
+        working-directory: defragger
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          bash release-artifacts/*.run --build-only --output "$RUNNER_TEMP/native"
+          test "$(dpkg-deb -f "$RUNNER_TEMP/native/"*.deb Version)" = "$version+native1"
+          test "$(dpkg-deb -f release-artifacts/*.deb Version)" = "$version"
+          for package in release-artifacts/*.deb "$RUNNER_TEMP/native/"*.deb; do
+            root=$(mktemp -d)
+            dpkg-deb -x "$package" "$root"
+            test -x "$root/Programs/defragmenter-test-media"
+            test -x "$root/Programs/defragmenter"
+            test -f "$root/System/Resources/Documentation/Defragmenter.pdf"
+            test ! -e "$root/System/Filesystems/Defragmenter"
+            "$root/Programs/defragmenter-test-media" --version | grep -F "$version"
+            if strings -a "$root/Programs/defragmenter-test-media" | grep -E 'defragmenter-provider-check[.]|defragmenter-recovery[.]|defragmenter-test-media[.]XXXXXX'; then
+              echo "Development fixtures present in packaged application" >&2
+              exit 1
+            fi
+            rm -rf "$root"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: defragmenter-release-candidate-${{ github.sha }}
+          path: defragger/release-artifacts/*
+          if-no-files-found: error

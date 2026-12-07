@@ -225,13 +225,13 @@ def guide(version):
                     "Choose a disposable disk",
                     [
                         "Run /Programs/defragmenter-test-media and select the correct physical sacrificial disk. The '1. Build test disk' action destroys its existing partitions and data.",
-                        "The current Test Media layout contains 21 fixed filesystem slots while full dynamic capability discovery is being developed."
+                        "Only eligible installed Common V2 filesystem creators enter the layout. Build formats and populates the selected sacrificial disk directly; development image tests are not part of the installed application."
                     ]
                 ],
                 [
                     "Deterministic corpus",
                     [
-                        "The large file sizes are 4, 6, 10, 16, 26, 34, 44 and 60 MiB, totalling 200 MiB, plus 0, 1, 511, 512, 513, 4095, 4096 and 4097 byte boundary files.",
+                        "The eight large files total up to 200 MiB, scaled to fit each native filesystem limit, plus 0, 1, 511, 512, 513, 4095, 4096 and 4097 byte boundary files.",
                         "Fixture creation and raw verification are first-party native C paths, not host formatting utilities or mounted target files."
                     ]
                 ],
@@ -265,7 +265,7 @@ def guide(version):
                     "Known unavailable mutations",
                     [
                         "ZFS and swap are present in the transitional layout but have no qualified production Defrag or Growth writer. Their Verify action may pass without changing that capability status.",
-                        "A 21/21 production Defrag qualification is not currently established."
+                        "Creation readiness is not a claim that every installed provider implements or passes Defrag and Growth Defrag."
                     ]
                 ]
             ]
@@ -290,7 +290,7 @@ def guide(version):
                 [
                     "Migration is not finished",
                     [
-                        "The native engine supports --list-installed-modules for compatible generic Defrag V2 providers. GUI and Test Media discovery are not yet fully dynamic.",
+                        "The native engine supports --list-installed-modules for compatible generic Defrag V2 providers. Test Media discovers creation-capable installed Common V2 providers.",
                         "OFS has a bounded shared-planner pilot. Existing safe filesystem-specific movers remain until fully equivalent, independently verified replacements exist."
                     ]
                 ]
