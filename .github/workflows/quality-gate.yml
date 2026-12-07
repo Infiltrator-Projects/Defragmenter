@@ -4,7 +4,7 @@
 name: Project quality gate
 on:
   push:
-    branches: [main, test-media-repair]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           submodules: recursive
       - name: Install native C/C++ and GTK build requirements
@@ -102,14 +102,30 @@ jobs:
 
   package-candidate:
     name: Build and verify normal DEB and native RUN candidate
+    outputs:
+      publish: ${{ steps.intent.outputs.publish }}
     needs: [qualify, ufs-consumer, ffs-consumer]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           submodules: recursive
           fetch-depth: 0
+      - name: Identify unpublished exact version
+        id: intent
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        working-directory: defragger
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]
+          tag_commit="$(git rev-parse -q --verify "refs/tags/v${version}^{commit}" 2>/dev/null || true)"
+          publish=false
+          if [[ -z "$tag_commit" || "$tag_commit" == "$GITHUB_SHA" ]]; then
+            publish=true
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - name: Install native build prerequisites
         run: |
           sudo apt-get update
@@ -125,7 +141,7 @@ jobs:
           pdftotext packaging/Defragmenter.pdf "$RUNNER_TEMP/guide.txt"
           grep -F "Defragmenter / $(cat VERSION) / User manual" "$RUNNER_TEMP/guide.txt"
           grep -F "GNU General Public License" "$RUNNER_TEMP/guide.txt"
-          ! grep -En 'python[23]?|/tmp([/"]|$)|ctest' packaging/build-deb.sh packaging/local-run-header.sh.in
+          if grep -En 'python[23]?|/tmp([/"]|$)|ctest' packaging/build-deb.sh packaging/local-run-header.sh.in; then exit 1; fi
       - name: Build standard release installer pair
         working-directory: defragger
         run: |
@@ -160,51 +176,42 @@ jobs:
             fi
             rm -rf "$root"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: defragmenter-release-${{ github.sha }}
           path: defragger/release-artifacts/*
           if-no-files-found: error
+          retention-days: 7
 
-  release-intent:
-    name: Identify unpublished main release
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-24.04
-    outputs:
-      publish: ${{ steps.intent.outputs.publish }}
+  sanitizers:
+    name: Common V2 ASan / UBSan qualification
+    runs-on: [self-hosted, Linux, X64, linux-native, bigbedroom]
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          submodules: recursive
           fetch-depth: 0
-          submodules: false
-      - id: intent
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
+      - name: Verify existing self-hosted sanitizer prerequisites
+        run: defragger/ci/preflight.sh quality
+      - name: Compile existing Common V2 regression targets with sanitizers
         run: |
-          set -euo pipefail
-          version=$(tr -d '\r\n' < defragger/VERSION)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
-              previous=$(git show "$BEFORE:defragger/VERSION" | tr -d '\r\n')
-              if [[ "$previous" == "$version" ]]; then
-                echo "publish=false" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-            fi
-          fi
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          if dpkg --compare-versions "$version" gt "${latest#v}"; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          fi
+          cmake -S defragger -B defragger/build-sanitize \
+            -DLD_ENABLE_WERROR=ON -DLD_ENABLE_SANITIZERS=ON \
+            -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug \
+            -DOFS_DEFRAG_TEST_MODULE_PARENT="$PWD/module-root"
+          cmake --build defragger/build-sanitize --parallel 2
+      - name: Exercise current Common V2 host and application regressions
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          ctest --test-dir defragger/build-sanitize --output-on-failure --no-tests=error \
+            -R '^defragmenter-(strict-common-v2-host|test-media-(core|corpus-contract|catalogue|install|gui|missing-so)|cpp-runtime|desktop-policy|helper-policy)$'
 
   publish-release:
     name: Publish qualified release
-    needs: [qualify, ufs-consumer, ffs-consumer, package-candidate, release-intent]
-    if: needs.release-intent.outputs.publish == 'true'
+    needs: [package-candidate, sanitizers]
+    if: needs.package-candidate.outputs.publish == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
