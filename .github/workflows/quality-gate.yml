@@ -204,12 +204,14 @@ jobs:
             -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug \
             -DOFS_DEFRAG_TEST_MODULE_PARENT="$PWD/module-root"
           cmake --build defragger/build-sanitize --parallel 2
+      # GTK GUI functionality is already exercised in qualify. Do not repeat
+      # its process-exit library allocation checks in this native sanitizer job.
       - name: Exercise current Common V2 host and application regressions
         env:
           UBSAN_OPTIONS: halt_on_error=1
         run: |
           ctest --test-dir defragger/build-sanitize --output-on-failure --no-tests=error \
-            -R '^defragmenter-(strict-common-v2-host|test-media-(core|corpus-contract|catalogue|install|gui|missing-so)|cpp-runtime|desktop-policy|helper-policy)$'
+            -R '^defragmenter-(strict-common-v2-host|test-media-(core|corpus-contract|catalogue|install|missing-so)|cpp-runtime|desktop-policy|helper-policy)$'
 
   publish-release:
     name: Publish qualified release

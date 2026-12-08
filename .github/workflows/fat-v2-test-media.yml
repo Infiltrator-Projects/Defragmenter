@@ -57,6 +57,7 @@ jobs:
       - name: Create, verify and analyse real fragmented FAT12 FAT16 FAT32 media
         run: |
           set -euo pipefail
+          export TMPDIR=/Temporary TMP=/Temporary TEMP=/Temporary
           export IFS_TEST_MODULE_PARENT="$PWD/module-root"
           export DEFRAGMENTER_FAT_WORKER="$PWD/defragger/build-fat-media/defragmenter-fat-test-worker"
           ctest --test-dir defragger/build-fat-media --output-on-failure -R '^defragmenter-fat-(module-architecture|relayout)$'
