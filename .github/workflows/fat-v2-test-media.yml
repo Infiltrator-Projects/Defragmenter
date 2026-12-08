@@ -31,25 +31,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p module-root/Filesystems
+          sudo install -d -m 1777 /Temporary
+          export TMPDIR=/Temporary TMP=/Temporary TEMP=/Temporary
           for bits in 12 16 32; do
-            if [ "$bits" != 32 ]; then
-              case "$bits" in
-                12) revision=231c2246d25e2fa36c6f520c55a740f6a4a42480 ;;
-                16) revision=b98fda510a3134551ec57d2bac86284f8d473053 ;;
-              esac
-              git clone "https://github.com/Infiltrator-Projects/Filesystem-FAT$bits.git" "fat$bits-provider"
-              git -C "fat$bits-provider" checkout --detach "$revision"
-              sudo install -d -m 1777 /Temporary
-              make -C "fat$bits-provider" all
-              install -m 0644 "fat$bits-provider/build/FAT$bits.so" "module-root/Filesystems/FAT$bits.so"
-              continue
-            fi
-            mkdir -p "dist/$bits" "pkg/$bits"
-            tag=v0.1.26
-            gh release download "$tag" -R "Infiltrator-Projects/Filesystem-FAT$bits" -p '*.deb' -D "dist/$bits"
-            test "$(find "dist/$bits" -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
-            dpkg-deb -x "dist/$bits/"*.deb "pkg/$bits"
-            install -m 0644 "pkg/$bits/System/Filesystems/FAT$bits.so" "module-root/Filesystems/FAT$bits.so"
+            case "$bits" in
+              12) revision=d429ddadecc843e1715a81aade1f349acbd35473 ;;
+              16) revision=847a928aff4407105dc3e584d80f35b38cce6c25 ;;
+              32) revision=67e8c6d83ecc2d15f76baaa87d5d6e2a905ea9e9 ;;
+            esac
+            git clone "https://github.com/Infiltrator-Projects/Filesystem-FAT$bits.git" "fat$bits-provider"
+            git -C "fat$bits-provider" checkout --detach "$revision"
+            make -C "fat$bits-provider" all
+            install -m 0644 "fat$bits-provider/build/FAT$bits.so" "module-root/Filesystems/FAT$bits.so"
           done
       - name: Build production mapper and isolated Common V2 consumers
         run: |
