@@ -190,8 +190,11 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          submodules: recursive
+          submodules: false
+          persist-credentials: false
           fetch-depth: 0
+      - name: Materialize pinned Common source without checkout credential persistence
+        run: git submodule update --init --depth 1 -- defragger/shared/infiltratr-common
       - name: Verify existing self-hosted sanitizer prerequisites
         run: defragger/ci/preflight.sh quality
       - name: Compile existing Common V2 regression targets with sanitizers
@@ -201,12 +204,14 @@ jobs:
             -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug \
             -DOFS_DEFRAG_TEST_MODULE_PARENT="$PWD/module-root"
           cmake --build defragger/build-sanitize --parallel 2
+      # GTK GUI functionality is already exercised in qualify. Do not repeat
+      # its process-exit library allocation checks in this native sanitizer job.
       - name: Exercise current Common V2 host and application regressions
         env:
           UBSAN_OPTIONS: halt_on_error=1
         run: |
           ctest --test-dir defragger/build-sanitize --output-on-failure --no-tests=error \
-            -R '^defragmenter-(strict-common-v2-host|test-media-(core|corpus-contract|catalogue|install|gui|missing-so)|cpp-runtime|desktop-policy|helper-policy)$'
+            -R '^defragmenter-(strict-common-v2-host|test-media-(core|corpus-contract|catalogue|install|missing-so)|cpp-runtime|desktop-policy|helper-policy)$'
 
   publish-release:
     name: Publish qualified release

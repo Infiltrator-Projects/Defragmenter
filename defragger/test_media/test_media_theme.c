@@ -5,6 +5,19 @@
 
 #include <gtk/gtk.h>
 
+static GtkCssProvider *active_provider;
+static GdkScreen *active_screen;
+
+void ldtm_release_mb_theme(void)
+{
+    if (active_provider != NULL) {
+        gtk_style_context_remove_provider_for_screen(
+            active_screen, GTK_STYLE_PROVIDER(active_provider));
+        g_clear_object(&active_provider);
+        g_clear_object(&active_screen);
+    }
+}
+
 void ldtm_apply_mb_theme(void)
 {
     GdkScreen *screen = gdk_screen_get_default();
@@ -19,6 +32,7 @@ void ldtm_apply_mb_theme(void)
     if (screen == NULL || typography == NULL || metrics == NULL || palette == NULL)
         return;
 
+    ldtm_release_mb_theme();
     css = g_string_new(NULL);
 
     /* Common owns identity, semantics and structural metrics. */
@@ -226,6 +240,8 @@ void ldtm_apply_mb_theme(void)
         gtk_style_context_add_provider_for_screen(
             screen, GTK_STYLE_PROVIDER(provider),
             GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 50);
+        active_provider = g_object_ref(provider);
+        active_screen = g_object_ref(screen);
     }
     if (error != NULL) {
         g_warning("Could not apply Test Media theme: %s", error->message);

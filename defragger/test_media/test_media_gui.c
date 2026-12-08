@@ -128,6 +128,19 @@ static gboolean follow_log_end(gpointer data)
     return G_SOURCE_REMOVE;
 }
 
+static void log_view_destroyed(GtkWidget *widget, gpointer data)
+{
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(widget));
+    (void)data;
+    if (g_object_get_data(G_OBJECT(buffer), "view") == widget)
+        g_object_set_data(G_OBJECT(buffer), "view", NULL);
+    guint source = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(widget), "ldtm-follow-source"));
+    if (source != 0U) {
+        g_object_set_data(G_OBJECT(widget), "ldtm-follow-source", NULL);
+        g_source_remove(source);
+    }
+}
+
 static void append_log(LdtmApp *app, const char *text)
 {
     GtkTextIter end;
@@ -1424,6 +1437,7 @@ static void create_test_media_window(LdtmApp *app)
     gtk_text_view_set_right_margin(GTK_TEXT_VIEW(log_view), 10);
     app->log_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(log_view));
     g_object_set_data(G_OBJECT(app->log_buffer), "view", log_view);
+    g_signal_connect(log_view, "destroy", G_CALLBACK(log_view_destroyed), NULL);
     gtk_stack_add_titled(GTK_STACK(app->result_stack), make_scroll(log_view, "ldtm-log-scroll"), "log", "Live log");
     gtk_box_pack_start(GTK_BOX(results), app->result_stack, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(body), make_panel("ldtm-results-card", results), TRUE, TRUE, 0);
@@ -1455,6 +1469,26 @@ static void create_test_media_window(LdtmApp *app)
     gtk_box_pack_start(GTK_BOX(shell), make_panel("ldtm-operation-strip", activity), FALSE, FALSE, 0);
 }
 
+/* Stop asynchronous callbacks before their stack-owned application state
+ * goes out of scope. The discovery callback owns completion of its objects. */
+static void finish_gui(LdtmApp *app)
+{
+    app->shutting_down = TRUE;
+    cleanup_channels(app);
+    if (app->child_watch != 0U) {
+        g_source_remove(app->child_watch);
+        app->child_watch = 0U;
+    }
+    if (app->device_discovery_cancel != NULL)
+        g_cancellable_cancel(app->device_discovery_cancel);
+    if (app->device_discovery != NULL)
+        g_subprocess_force_exit(app->device_discovery);
+    while (app->discovering_devices)
+        g_main_context_iteration(NULL, TRUE);
+    g_clear_object(&app->filesystem_store);
+    g_clear_object(&app->device_store);
+}
+
 int ldtm_gui_main(int argc, char **argv)
 {
     LdtmApp app = {0};
@@ -1464,10 +1498,6 @@ int ldtm_gui_main(int argc, char **argv)
     gtk_widget_show_all(app.window);
     refresh_devices(&app);
     gtk_main();
-    cleanup_channels(&app);
-    if (app.device_discovery_cancel != NULL) { g_cancellable_cancel(app.device_discovery_cancel); g_object_unref(app.device_discovery_cancel); }
-    if (app.device_discovery != NULL) { g_subprocess_force_exit(app.device_discovery); g_object_unref(app.device_discovery); }
-    g_object_unref(app.filesystem_store);
-    g_object_unref(app.device_store);
+    finish_gui(&app);
     return 0;
 }

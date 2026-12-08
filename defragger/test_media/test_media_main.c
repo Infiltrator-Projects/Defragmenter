@@ -47,5 +47,7 @@ int main(int argc, char **argv) {
     }
     gtk_init(&argc, &argv);
     ldtm_apply_mb_theme();
-    return ldtm_gui_main(argc, argv);
+    const int result = ldtm_gui_main(argc, argv);
+    ldtm_release_mb_theme();
+    return result;
 }

@@ -3,6 +3,8 @@ name: FAT Common V2 fragmented Test Media qualification
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,18 +25,30 @@ jobs:
           test -s /etc/apt/sources.list.d/ubuntu.sources
           sudo apt-get "${apt_options[@]}" update
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends build-essential cmake pkg-config libgtk-3-dev libssl-dev libsqlite3-dev libext2fs-dev jq
-      - name: Obtain the published authoritative FAT modules
+      - name: Obtain the exact published FAT provider binaries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p module-root/Filesystems
+          sudo install -d -m 1777 /Temporary
+          export TMPDIR=/Temporary TMP=/Temporary TEMP=/Temporary
           for bits in 12 16 32; do
+            case "$bits" in
+              12) version=1.0.4 ;;
+              16) version=1.0.2 ;;
+              32) version=0.1.27 ;;
+            esac
+            repo="Infiltrator-Projects/Filesystem-FAT$bits"
+            asset="infiltrator-filesystem-fat${bits}_${version}_amd64.deb"
             mkdir -p "dist/$bits" "pkg/$bits"
-            gh release download -R "Infiltrator-Projects/Filesystem-FAT$bits" -p '*.deb' -D "dist/$bits"
-            test "$(find "dist/$bits" -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
-            dpkg-deb -x "dist/$bits/"*.deb "pkg/$bits"
+            gh release download "v$version" -R "$repo" -p "$asset" -D "dist/$bits"
+            test "$(dpkg-deb -f "dist/$bits/$asset" Package)" = "infiltrator-filesystem-fat$bits"
+            test "$(dpkg-deb -f "dist/$bits/$asset" Version)" = "$version"
+            test "$(dpkg-deb -f "dist/$bits/$asset" Architecture)" = amd64
+            dpkg-deb -x "dist/$bits/$asset" "pkg/$bits"
             install -m 0644 "pkg/$bits/System/Filesystems/FAT$bits.so" "module-root/Filesystems/FAT$bits.so"
+            sha256sum "dist/$bits/$asset" "module-root/Filesystems/FAT$bits.so"
           done
       - name: Build production mapper and isolated Common V2 consumers
         run: |
@@ -43,6 +57,7 @@ jobs:
       - name: Create, verify and analyse real fragmented FAT12 FAT16 FAT32 media
         run: |
           set -euo pipefail
+          export TMPDIR=/Temporary TMP=/Temporary TEMP=/Temporary
           export IFS_TEST_MODULE_PARENT="$PWD/module-root"
           export DEFRAGMENTER_FAT_WORKER="$PWD/defragger/build-fat-media/defragmenter-fat-test-worker"
           ctest --test-dir defragger/build-fat-media --output-on-failure -R '^defragmenter-fat-(module-architecture|relayout)$'

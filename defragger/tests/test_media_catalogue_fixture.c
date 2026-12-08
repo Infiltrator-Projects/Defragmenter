@@ -5,8 +5,7 @@
 
 static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
     {"fat12", "LD_FAT12", 255U, 200U, LDTM_CREATOR_GENERIC_V2,
-     "FAT12 Common V2 profile uses 64 KiB clusters below the 4085-cluster FAT16 threshold and "
-     "retains the full 200 MiB corpus plus boundary files."},
+     "FAT12 extended 64 KiB allocation unit profile, below the FAT16 cluster-count boundary."},
     {"fat16", "LD_FAT16", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"fat32", "LD_FAT32", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"exfat", "LD_EXFAT", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
