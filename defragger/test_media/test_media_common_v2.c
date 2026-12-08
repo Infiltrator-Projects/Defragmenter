@@ -623,6 +623,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     int result=-1,mounted=0;
     const char *stage="target geometry/runtime";
     void *session=NULL;
+    uint8_t *actual=NULL,*expected=NULL;
     IfsFsHostRuntimeV2 runtime={0};
     IfsFsVolumeInfoV2 info={.structure_bytes=sizeof(info)};
     if(m->binding.target.bytes!=(uint64_t)m->spec->size_mib*LDTM_MIB ||
@@ -641,6 +642,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
          * GPT partition identity is independent of the filesystem label. */
         const char *label=(m->profile.flags&IFS_FS_FORMAT_ACCEPTS_LABEL)?"LDTM":NULL;
         stage="VOLUME.FORMAT";
+        fprintf(stderr,"LDTM_PHASE\tFormatting %s\n",provider(m->spec));
         const int rc=volume->format(&runtime,variant,label,0u);
         if(rc!=IFS_FS_OK) {
             fprintf(stderr,"%s Common V2 FORMAT failed (variant %u, error %d)\n",
@@ -667,7 +669,11 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     mounted=1;
     stage="mounted allocation geometry";
     if(!profile_geometry_valid(m,&info))goto done;
-    uint8_t actual[65536],expected[65536];
+    const char *id=provider(m->spec);
+    const uint32_t transfer=(!strcmp(id,"exfat") || !strcmp(id,"fat12") ||
+        !strcmp(id,"fat16") || !strcmp(id,"fat32"))?4u*1024u*1024u:65536u;
+    actual=malloc(transfer);expected=malloc(transfer);
+    if(!actual || !expected){stage="payload buffer allocation";goto done;}
     char path[32],entry_name[768];
     if(m->create) {
         stage="CORE.CREATE";
@@ -679,6 +685,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
         /* Alternate the first and second halves to force interleaved file
          * growth through the provider's own allocation/CoW machinery. */
         stage="CORE.WRITE";
+        fprintf(stderr,"LDTM_PHASE\tWriting fragmented %s corpus\n",provider(m->spec));
         if(contiguous_layout(m)) {
             if(create_contiguous_corpus(m,core,session,info.block_bytes)!=0)goto done;
         } else if(blocked_growth(m)) {
@@ -695,8 +702,8 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
                 uint64_t at=phase?half:0u,end=phase?length:half;
                 if(make_path(file,path)!=0)goto done;
                 while(at<end) {
-                    uint32_t n=(uint32_t)((end-at)<sizeof(actual)?
-                                           end-at:sizeof(actual));
+                    uint32_t n=(uint32_t)((end-at)<transfer?
+                                           end-at:transfer);
                     if(host->stop_requested(host->context))goto done;
                     ldtm_raw_payload(expected,n,file,at);
                     const int rc=core->write(session,path,at,expected,n);
@@ -725,6 +732,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
         mounted=1;
         if(!profile_geometry_valid(m,&info))goto done;
     }
+    fprintf(stderr,"LDTM_PHASE\tChecking %s corpus and payload\n",provider(m->spec));
     stage="CORE.LIST";
     unsigned seen=0u;
     int directory_complete=0;
@@ -796,8 +804,8 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
         }
         stage="CORE.READ and payload comparison";
         for(uint64_t at=0u;at<length;) {
-            uint32_t n=(uint32_t)((length-at)<sizeof(actual)?
-                                   length-at:sizeof(actual));
+            uint32_t n=(uint32_t)((length-at)<transfer?
+                                   length-at:transfer);
             if(host->stop_requested(host->context) ||
                core->read(session,path,at,actual,n)!=IFS_FS_OK)
                 goto done;
@@ -834,6 +842,7 @@ done:
     if(m->create && host->sync_target(host->context,&m->binding.target)!=0)
         result=-1;
     host->close_target(host->context,&m->binding.target);
+    free(actual);free(expected);
     return result;
 }
 int ldtm_common_v2_fixture(const LdtmFilesystemSpec *s,

@@ -206,6 +206,7 @@ static void copy_log_clicked(GtkButton *button, gpointer user_data)
 static const char *display_result(const char *status)
 {
     if (status == NULL) return "Unknown";
+    if (strcmp(status, "working") == 0) return "Working";
     if (strcmp(status, "populated") == 0) return "Populated";
     if (strcmp(status, "formatted") == 0) return "Formatted";
     if (strcmp(status, "formatted-unpopulated") == 0) return "Formatted only";
@@ -243,6 +244,7 @@ static const char *filesystem_family_class(const char *key)
 static const char *filesystem_status_class(const char *status)
 {
     if (status == NULL || strcmp(status, "Waiting") == 0) return "ldtm-fs-waiting";
+    if (strcmp(status, "Working") == 0) return "ldtm-fs-warning";
     if (strstr(status, "failed") != NULL || strstr(status, "Failed") != NULL)
         return "ldtm-fs-failure";
     /* Skipping a selected operation is a failed qualification, not success. */
@@ -311,7 +313,9 @@ static void update_filesystem_status(LdtmApp *app, const char *key,
                            LDTM_FS_COL_KEY, &row_key,
                            LDTM_FS_COL_RESULT, &old_result, -1);
         if (g_strcmp0(row_key, key) == 0) {
-            if (g_strcmp0(old_result, "Waiting") == 0 && app->completed_rows < ldtm_spec_count())
+            if (strcmp(status, "working") != 0 &&
+                (g_strcmp0(old_result, "Waiting") == 0 || g_strcmp0(old_result, "Working") == 0) &&
+                app->completed_rows < ldtm_spec_count())
                 ++app->completed_rows;
             gtk_list_store_set(app->filesystem_store, &iter,
                                LDTM_FS_COL_RESULT, shown,
@@ -355,6 +359,15 @@ static void parse_worker_status(LdtmApp *app, const char *line)
             char *message = g_strdup_printf("Working on %s…", subject);
             gtk_label_set_text(GTK_LABEL(app->operation_summary), message);
             gtk_widget_set_tooltip_text(app->operation_summary, message);
+            const char *key_start=subject;
+            if(g_str_has_prefix(key_start,"qualify "))key_start+=8;
+            else if(g_str_has_prefix(key_start,"verify "))key_start+=7;
+            size_t key_length=strcspn(key_start," :");
+            char *key=g_strndup(key_start,key_length);
+            if(filesystem_index_for_key(key)>=0)
+                update_filesystem_status(app,key,"working",message);
+            gtk_progress_bar_set_text(GTK_PROGRESS_BAR(app->progress),message);
+            g_free(key);
             g_free(message);
             g_free(subject);
         }
@@ -384,7 +397,12 @@ static gboolean channel_watch(GIOChannel *channel, GIOCondition condition, gpoin
         }
         if (lines == 64U) return TRUE;
     }
-    return (condition & (G_IO_ERR | G_IO_NVAL | G_IO_HUP)) == 0;
+    const gboolean keep=(condition & (G_IO_ERR | G_IO_NVAL | G_IO_HUP)) == 0;
+    if(!keep){
+        if(channel==app->stdout_channel)app->stdout_watch=0U;
+        if(channel==app->stderr_channel)app->stderr_watch=0U;
+    }
+    return keep;
 }
 
 static void update_interaction_controls(LdtmApp *app)
@@ -1210,6 +1228,17 @@ static GtkWidget *make_suite_header(LdtmApp *app)
     return header;
 }
 
+static gboolean window_close_requested(GtkWidget *widget, GdkEvent *event, gpointer user_data)
+{
+    LdtmApp *app=user_data;
+    (void)event;
+    if(!app->worker_running)return FALSE;
+    show_message(GTK_WINDOW(widget), GTK_MESSAGE_INFO,
+                 "Operation is still running",
+                 "The privileged worker must finish before closing Test Media. Closing the window cannot safely interrupt a disk operation.");
+    return TRUE;
+}
+
 static void window_destroyed(GtkWidget *widget, gpointer user_data)
 {
     LdtmApp *app = (LdtmApp *)user_data;
@@ -1276,6 +1305,7 @@ static void create_test_media_window(LdtmApp *app)
     geometry.min_width = MIN(900, available_width);
     geometry.min_height = MIN(600, available_height);
     gtk_window_set_geometry_hints(GTK_WINDOW(app->window), app->window, &geometry, GDK_HINT_MIN_SIZE);
+    g_signal_connect(app->window, "delete-event", G_CALLBACK(window_close_requested), app);
     g_signal_connect(app->window, "destroy", G_CALLBACK(window_destroyed), app);
 
     /* The shell stays in the work area; only result content scrolls. */
