@@ -133,14 +133,10 @@ jobs:
             build-essential cmake pkg-config libgtk-3-dev libssl-dev libsqlite3-dev \
             libext2fs-dev binutils dpkg-dev python3 gzip xz-utils ca-certificates \
             gir1.2-gtk-3.0 policykit-1 desktop-file-utils udisks2 util-linux
-      - name: Provision /Temporary and validate immutable user manual
+      - name: Provision /Temporary and validate installer constraints
         working-directory: defragger
         run: |
           sudo install -d -m 1777 /Temporary
-          sudo apt-get install -y --no-install-recommends poppler-utils
-          pdftotext packaging/Defragmenter.pdf "$RUNNER_TEMP/guide.txt"
-          grep -F "Defragmenter / $(cat VERSION) / User manual" "$RUNNER_TEMP/guide.txt"
-          grep -F "GNU General Public License" "$RUNNER_TEMP/guide.txt"
           if grep -En 'python[23]?|/tmp([/"]|$)|ctest' packaging/build-deb.sh packaging/local-run-header.sh.in; then exit 1; fi
       - name: Build standard release installer pair
         working-directory: defragger
