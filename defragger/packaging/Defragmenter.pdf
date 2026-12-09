@@ -26,7 +26,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Overview and safety) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (01 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Purpose) Tj ET
@@ -59,7 +59,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Choosing a safe target) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (02 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Selection) Tj ET
@@ -93,7 +93,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Analyse and allocation map) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (03 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Read-only analysis) Tj ET
@@ -149,7 +149,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Defragment operation) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (04 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Objective) Tj ET
@@ -188,7 +188,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Growth Defrag operation) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (05 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Exact reserve in allocation units) Tj ET
@@ -223,7 +223,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Stop and Recover) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (06 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Stop) Tj ET
@@ -257,7 +257,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Test Media: Build) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (07 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Choose a disposable disk) Tj ET
@@ -290,7 +290,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Test Media: Qualify and Verify) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (08 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (2. Qualify engines) Tj ET
@@ -326,7 +326,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Independent filesystem modules) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (09 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Installed ownership) Tj ET
@@ -360,7 +360,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Installation and releases) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (10 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Application layout) Tj ET
@@ -396,7 +396,7 @@ stream
 BT /F2 10 Tf 0.57 0.82 0.87 rg 1 0 0 1 45 803 Tm (INFILTRATOR  /  APPLICATIONS) Tj ET
 BT /F2 20 Tf 1 1 1 rg 1 0 0 1 45 774 Tm (Diagnostics and assurance) Tj ET
 0.810 0.850 0.880 RG 1 w 45 50 m 550 50 l S
-BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-312  /  User manual) Tj ET
+BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 45 37 Tm (Defragmenter  /  1.8.0-313  /  User manual) Tj ET
 BT /F1 9 Tf 0.32 0.39 0.45 rg 1 0 0 1 514 37 Tm (11 / 11) Tj ET
 0.02 0.52 0.56 rg 45 696 4 22 re f
 BT /F2 15 Tf 0.06 0.115 0.2 rg 1 0 0 1 60 707 Tm (Understanding failure) Tj ET
