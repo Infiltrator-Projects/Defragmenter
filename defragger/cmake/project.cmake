@@ -370,8 +370,6 @@ target_compile_definitions(defragmenter-minix-worker PRIVATE _FILE_OFFSET_BITS=6
 target_link_libraries(defragmenter-minix-worker PRIVATE
  defragmenter-fs-host-services defragmenter-filesystem-module-host)
 
-find_package(SQLite3 REQUIRED)
-
 # XFS filesystem logic and all native regression tests belong exclusively to
 # Filesystem-XFS, which builds XFS.so. The application runs that module through
 # native/xfs_module_loader.c and test_media/test_media_xfs_module.c.

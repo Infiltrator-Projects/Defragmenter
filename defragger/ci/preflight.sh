@@ -6,11 +6,11 @@ profile="${1:-}"
 case "$profile" in
   quality)
     commands=(git cmake cc c++ make dpkg-deb pkg-config python3 udisksctl pkexec xvfb-run Xvfb xauth sha256sum jq gzip awk)
-    packages=(gtk+-3.0 ext2fs sqlite3 openssl)
+    packages=(gtk+-3.0 ext2fs openssl)
     ;;
   sanitizers)
     commands=(git cmake cc c++ make pkg-config python3)
-    packages=(gtk+-3.0 ext2fs sqlite3 openssl)
+    packages=(gtk+-3.0 ext2fs openssl)
     ;;
   release)
     commands=(git jq curl sha256sum dpkg-deb gzip awk)

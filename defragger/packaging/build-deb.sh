@@ -143,7 +143,7 @@ INSTALLED_SIZE=$(du -sk "$STAGE/root/usr" "$STAGE/root/Programs" "$STAGE/root/Sy
     printf 'Architecture: %s\n' "$ARCH"
     printf 'Maintainer: Shannon Smith\n'
     printf 'X-Defragmenter-Build: %s\n' "$BUILD_FLAVOR"
-    printf 'Depends: libgtk-3-0t64, fontconfig, policykit-1, ca-certificates, xz-utils, wget | curl, desktop-file-utils, udisks2, util-linux, libsqlite3-0, libssl3t64, libstdc++6\n'
+    printf 'Depends: libgtk-3-0t64, fontconfig, policykit-1, ca-certificates, xz-utils, wget | curl, desktop-file-utils, udisks2, util-linux, libssl3t64, libstdc++6\n'
     printf 'Installed-Size: %s\n' "$INSTALLED_SIZE"
     printf 'Description: Safe direct filesystem analysis and canonical layout rewriting\n'
     printf ' Defragmenter analyses filesystem allocation and safely rewrites\n'
