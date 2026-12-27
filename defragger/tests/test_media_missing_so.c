@@ -131,7 +131,7 @@ int main(int argc, char **argv)
         const char *id = formats[n];
         const unsigned mib = !strcmp(id,"fat12") ? 255 : !strcmp(id,"minix1") ? 63 :
                              !strcmp(id,"apfs") ? 256 : !strcmp(id,"bfs") ? 128 : 2048;
-        const off_t size = (off_t)(mib * 1024ULL * 1024ULL);
+        const off_t size = (off_t)(!strcmp(id,"cpm") ? 184320ULL : mib * 1024ULL * 1024ULL);
         if (size != previous) {
             previous = size;
             int target=open(image,O_RDWR|O_CLOEXEC);

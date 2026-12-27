@@ -91,8 +91,8 @@ int main(void) {
     const char *cursor;
 
     CHECK(ldtm_spec_count() == 46U);
-    CHECK(ldtm_allocated_capacity_bytes() == UINT64_C(86718) * LDTM_MIB);
-    CHECK(ldtm_required_capacity_bytes() == (UINT64_C(86718) * LDTM_MIB) + LDTM_GIB);
+    CHECK(ldtm_allocated_capacity_bytes() == (UINT64_C(84670) * LDTM_MIB + 180U * 1024U));
+    CHECK(ldtm_required_capacity_bytes() == ((UINT64_C(84670) * LDTM_MIB + 180U * 1024U)) + LDTM_GIB);
     CHECK(fat12 != NULL && fat16 != NULL && ofs != NULL && ffs != NULL && sfs != NULL && pfs3 != NULL);
     CHECK(xfs != NULL && btrfs != NULL && ufs != NULL && zfs != NULL && apfs != NULL);
 
@@ -222,7 +222,10 @@ int main(void) {
     for (size_t i = 0U; i < sizeof(added)/sizeof(added[0]); ++i) {
         const LdtmFilesystemSpec *spec = ldtm_find_spec(added[i]);
         CHECK(spec && spec->creator == LDTM_CREATOR_GENERIC_V2);
-        if (strcmp(spec->key, "bfs") == 0) {
+        if (strcmp(spec->key, "cpm") == 0) {
+            CHECK(ldtm_image_bytes(spec)==184320U && ldtm_target_payload_bytes(spec)==102400U);
+            CHECK(strstr(script, "size=180KiB, type=linux, name=\"LD_CPM\"") != NULL);
+        } else if (strcmp(spec->key, "bfs") == 0) {
             CHECK(spec->size_mib == 128U && ldtm_target_payload_bytes(spec) == UINT64_C(625)*LDTM_MIB/10U);
         } else {
             CHECK(spec->size_mib == 2048U && ldtm_target_payload_bytes(spec) == UINT64_C(200)*LDTM_MIB);

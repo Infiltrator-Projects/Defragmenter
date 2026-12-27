@@ -81,7 +81,7 @@ static const IfsFsModuleApiV2 *qualify(void *symbol,MediaV2 *m)
        !ifs_fs_format_profile_v2_valid(&m->profile)) {
         missing(m,"valid provider FORMAT_PROFILE.DEFAULT");return NULL;
     }
-    const uint64_t capacity=(uint64_t)m->spec->size_mib*LDTM_MIB;
+    const uint64_t capacity=ldtm_image_bytes(m->spec);
     if(capacity<m->profile.minimum_bytes ||
        (m->profile.maximum_bytes && capacity>m->profile.maximum_bytes)) {
         missing(m,"supported disposable geometry");return NULL;
@@ -162,11 +162,12 @@ int ldtm_common_v2_media_available(const LdtmFilesystemSpec *s)
 {
     return ldtm_common_v2_media_detail(s,NULL,0u);
 }
-static int make_path(unsigned number,char name[32])
+static int make_path(const MediaV2 *m,unsigned number,char name[32])
 {
     char short_name[16];
     ldtm_raw_name(number,short_name);
-    int length=snprintf(name,32,"/%s",short_name);
+    const char *dir=ldtm_corpus_dir(m->spec);
+    int length=snprintf(name,32,"%s/%s",dir[1]?dir:"",short_name);
     return length>1 && length<32?0:-1;
 }
 /* Only provider-owned extent mappings may establish fragmentation. Every
@@ -305,17 +306,17 @@ static int create_blocked_corpus(const MediaV2 *m,const IfsFsCoreOpsV2 *core,
         const uint64_t bytes=ldtm_raw_file_bytes(m->spec,file);
         uint64_t prefix=file<LDTM_TARGET_FILE_COUNT?quantum:0u;
         if(file<LDTM_TARGET_FILE_COUNT && (bytes<=prefix ||
-           make_path(file,path) ||
+           make_path(m,file,path) ||
            blocked_corpus_write(m,core,session,path,file,0u,prefix,0)))return -1;
         if(bytes-prefix>UINT64_MAX-remaining)return -1;
         remaining+=bytes-prefix;
     }
     for(unsigned file=0u;file<LDTM_TARGET_FILE_COUNT;++file)
-        if(make_path(file,path) ||
+        if(make_path(m,file,path) ||
            blocked_corpus_scan(m,map,session,path,quantum,capacity,file,&tails,1))
             return -1;
     for(unsigned file=0u;file<LDTM_TARGET_FILE_COUNT;++file)
-        if(make_path(file,path) ||
+        if(make_path(m,file,path) ||
            blocked_corpus_scan(m,map,session,path,quantum,capacity,file,&tails,0))
             return -1;
     if(core->create(session,temporary,IFS_FS_ENTRY_DIRECTORY)!=IFS_FS_OK)return -1;
@@ -357,7 +358,7 @@ static int create_blocked_corpus(const MediaV2 *m,const IfsFsCoreOpsV2 *core,
             if(base>=bytes)continue;
             any=1;
             const uint64_t end=bytes-base<quantum?bytes:base+quantum;
-            if(make_path(file,path) ||
+            if(make_path(m,file,path) ||
                blocked_corpus_write(m,core,session,path,file,base,end,0))return -1;
         }
         if(!any)break;
@@ -390,7 +391,7 @@ static int create_contiguous_corpus(const MediaV2 *m,const IfsFsCoreOpsV2 *core,
             if(core->create(session,gap,IFS_FS_ENTRY_FILE)!=IFS_FS_OK ||
                core->write(session,gap,0u,buf,unit)!=IFS_FS_OK)goto done;
         }
-        if(make_path(i,path)!=0)goto done;
+        if(make_path(m,i,path)!=0)goto done;
         uint64_t length=ldtm_raw_file_bytes(m->spec,i);
         for(uint64_t at=0;at<length;) {
             uint32_t n=(uint32_t)(length-at<capacity?length-at:capacity);
@@ -430,7 +431,7 @@ static int single_run(const IfsFsDefragOpsV2 *map,void *session,
 }
 static int verify_contiguous_layout(const MediaV2 *m,const IfsFsCoreOpsV2 *core,
     const IfsFsVolumeOpsV2 *volume,const IfsFsDefragOpsV2 *map,void *session,
-    const IfsFsVolumeInfoV2 *info,uint64_t capacity)
+    const IfsFsVolumeInfoV2 *info,uint64_t capacity,const IfsFsModuleApiV2 *api)
 {
     const uint64_t unit=info->block_bytes;
     if(!unit || !volume || !volume->check ||
@@ -442,12 +443,13 @@ static int verify_contiguous_layout(const MediaV2 *m,const IfsFsCoreOpsV2 *core,
     ContiguousRun root={0},runs[LDTM_RAW_FILES]={{0}};
     if(core->stat(session,"/",&e)!=IFS_FS_OK || e.type!=IFS_FS_ENTRY_DIRECTORY ||
        !e.size_bytes || single_run(map,session,"/",e.size_bytes,unit,capacity,&root))return -1;
-    if(info->total_bytes>capacity-root.start || info->free_bytes>info->total_bytes)return -1;
-    uint64_t sum=root.end-root.start,limit=root.start+info->total_bytes;
+    if(info->total_bytes>capacity || info->free_bytes>info->total_bytes)return -1;
+    uint64_t sum=root.end-root.start,limit=capacity;
+    if(sum>info->total_bytes)return -1;
     unsigned count=0;
     for(unsigned i=0;i<LDTM_RAW_FILES;++i) {
         uint64_t length=ldtm_raw_file_bytes(m->spec,i);ContiguousRun r={.index=i};
-        if(make_path(i,path) || single_run(map,session,path,length,unit,capacity,&r))return -1;
+        if(make_path(m,i,path) || single_run(map,session,path,length,unit,capacity,&r))return -1;
         if(!length)continue;
         if(r.start<root.end || r.end>limit || r.end-r.start>info->total_bytes-sum)return -1;
         sum+=r.end-r.start;
@@ -455,7 +457,40 @@ static int verify_contiguous_layout(const MediaV2 *m,const IfsFsCoreOpsV2 *core,
         while(j && runs[j-1].start>r.start){runs[j]=runs[j-1];--j;}
         runs[j]=r;
     }
-    if(sum!=info->total_bytes-info->free_bytes)return -1;
+    /* A preallocated root may own more than its visible directory
+     * length. Reconcile every block with the independent allocation
+     * map, including metadata, root slack and the final free range. */
+    const uint64_t used=info->total_bytes-info->free_bytes;
+    if(sum>used || used-sum>capacity-root.end || (used-sum)%unit)return -1;
+    root.end+=used-sum;
+    const IfsFsAllocationOpsV2 *alloc=(const void *)ifs_fs_group_v2(api,IFS_FS_GROUP_ALLOCATION);
+    if(!alloc || !(alloc->header.capabilities&IFS_FS_ALLOCATION_MAP) || !alloc->map)return -1;
+    uint64_t at=0,unknown=0,free_bytes=0,owned=0;
+    for(;;){
+        IfsFsAllocationRangeV2 page[64]={{0}};
+        uint32_t n=0;uint64_t next=at;
+        if(m->services->stop_requested(m->services->context))return -1;
+        int status=alloc->map(session,at,page,64,&n);
+        if(!ifs_fs_allocation_page_v2_valid(capacity,at,status,page,64,n,&next,&unknown)||unknown)return -1;
+        if(status==IFS_FS_END)break;
+        for(unsigned j=0;j<n;++j){
+            const uint64_t left=page[j].physical_offset,right=left+page[j].length;
+            uint64_t covered=0;
+            for(unsigned k=0;k<=count;k++){
+                const ContiguousRun *r=k?&runs[k-1]:&root;
+                uint64_t lo=left>r->start?left:r->start,hi=right<r->end?right:r->end;
+                if(lo<hi)covered+=hi-lo;
+            }
+            if(page[j].state==IFS_FS_SPACE_ALLOCATED){
+                if(covered!=page[j].length)return -1;
+                owned+=covered;
+            }else if(covered)return -1;
+            else if(page[j].state==IFS_FS_SPACE_FREE)free_bytes+=page[j].length;
+            else if(page[j].state!=IFS_FS_SPACE_RESERVED || right>root.start)return -1;
+        }
+        at=next;
+    }
+    if(at!=capacity || owned!=used || free_bytes!=info->free_bytes)return -1;
     uint64_t end=root.end;unsigned gap_targets=0;
     for(unsigned i=0;i<count;++i) {
         const ContiguousRun *r=&runs[i];
@@ -505,7 +540,7 @@ static int verify_native_growth(const MediaV2 *m,const IfsFsModuleApiV2 *api,
     if(!unit || info->free_bytes>capacity)return -1;
     NativeGrowthGap gaps[LDTM_RAW_FILES]={{0}};
     for(unsigned file=0u;file<LDTM_RAW_FILES;++file) {
-        char path[32];if(make_path(file,path))return -1;
+        char path[32];if(make_path(m,file,path))return -1;
         const uint64_t length=ldtm_raw_file_bytes(m->spec,file);
         uint64_t logical=0u,first=0u,last=0u,blocks=0u;
         int ended=0;
@@ -629,13 +664,15 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     uint8_t *actual=NULL,*expected=NULL;
     IfsFsHostRuntimeV2 runtime={0};
     IfsFsVolumeInfoV2 info={.structure_bytes=sizeof(info)};
-    if(m->binding.target.bytes!=(uint64_t)m->spec->size_mib*LDTM_MIB ||
+    if(m->binding.target.bytes!=ldtm_image_bytes(m->spec) ||
        ifs_filesystem_target_runtime_v2(&m->binding,m->create,0u,&runtime)!=0 ||
        !ifs_fs_host_v2_valid(&runtime))
         goto done;
     if(m->create) {
         if(host->stop_requested(host->context) ||
-           runtime.volume_bytes<2u*LDTM_MIB)goto done;
+           (runtime.volume_bytes<2u*LDTM_MIB && (!m->spec->image_kib ||
+            runtime.volume_bytes!=m->profile.minimum_bytes ||
+            runtime.volume_bytes!=m->profile.maximum_bytes)))goto done;
         /* The provider owns all on-disk initialization, including signatures.
          * Common V2 FORMAT variants and label support are provider-defined.
          * These values select the provider's existing public contract; no
@@ -681,7 +718,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     if(m->create) {
         stage="CORE.CREATE";
         for(unsigned file=0u;file<LDTM_RAW_FILES;++file) {
-            if(make_path(file,path)!=0 ||
+            if(make_path(m,file,path)!=0 ||
                core->create(session,path,IFS_FS_ENTRY_FILE)!=IFS_FS_OK)
                 goto done;
         }
@@ -703,7 +740,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
                 uint64_t half=(blocks>1u?blocks/2u:blocks)*info.block_bytes;
                 if(half>length)half=length;
                 uint64_t at=phase?half:0u,end=phase?length:half;
-                if(make_path(file,path)!=0)goto done;
+                if(make_path(m,file,path)!=0)goto done;
                 while(at<end) {
                     uint32_t n=(uint32_t)((end-at)<transfer?
                                            end-at:transfer);
@@ -743,7 +780,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
         memset(entry_name,0xff,sizeof(entry_name));
         IfsFsEntryV2 e={.structure_bytes=sizeof(e),
                         .name=entry_name,.name_capacity=sizeof(entry_name)};
-        int rc=core->directory_entry(session,"/",index,&e);
+        int rc=core->directory_entry(session,ldtm_corpus_dir(m->spec),index,&e);
         if(rc==IFS_FS_END){directory_complete=1;break;}
         if(rc!=IFS_FS_OK || !memchr(entry_name,'\0',sizeof(entry_name)))goto done;
         int number=ldtm_raw_name_index(entry_name);
@@ -768,7 +805,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
             goto done;
     }
     for(unsigned file=0u;file<LDTM_RAW_FILES;++file) {
-        if(make_path(file,path)!=0)goto done;
+        if(make_path(m,file,path)!=0)goto done;
         IfsFsEntryV2 e={.structure_bytes=sizeof(e),.name=entry_name,
                         .name_capacity=sizeof(entry_name)};
         uint64_t length=ldtm_raw_file_bytes(m->spec,file);
@@ -820,7 +857,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     if(m->contiguous_layout) {
         stage="contiguous-file independently verified allocation layout";
         const IfsFsDefragOpsV2 *map=(const IfsFsDefragOpsV2 *)ifs_fs_group_v2(api,IFS_FS_GROUP_DEFRAG);
-        if(m->fragmented || verify_contiguous_layout(m,core,volume,map,session,&info,runtime.volume_bytes))goto done;
+        if(m->fragmented || verify_contiguous_layout(m,core,volume,map,session,&info,runtime.volume_bytes,api))goto done;
     }
     if(m->verify_growth) {
         stage="canonical whole-volume 10% growth reserve verification";

@@ -213,7 +213,7 @@ int main(int argc, char **argv)
         if (fresh) {
             const int fd = open(argv[3], O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
             CHECK(fd >= 0);
-            CHECK(ftruncate(fd, (off_t)((uint64_t)spec->size_mib * LDTM_MIB)) == 0);
+            CHECK(ftruncate(fd, (off_t)(ldtm_image_bytes(spec))) == 0);
             CHECK(close(fd) == 0);
             CHECK(ldtm_raw_fixture(spec, argv[3], false, detail, sizeof(detail)) != 0);
         }

@@ -1133,7 +1133,7 @@ static int locate_payload(const IfsDefragHostV2 *host, void *symbol, void *opaqu
         goto done;
     char name[16],path[32];
     ldtm_raw_name(0u,name);
-    int len=snprintf(path,sizeof(path),"/%s",name);
+    int len=snprintf(path,sizeof(path),"%s/%s",ldtm_corpus_dir(t->spec)[1]?ldtm_corpus_dir(t->spec):"",name);
     IfsFsExtentV2 extent={0};
     uint32_t count=0u;
     if(len>0 && (size_t)len<sizeof(path) &&
@@ -1158,7 +1158,7 @@ static int verify_corruption(const LdtmFilesystemSpec *spec,const char *path)
      * before asking any provider to inspect the negative-test target. */
     struct stat st;
     if(lstat(path,&st)!=0 || !S_ISREG(st.st_mode) || st.st_nlink!=1 ||
-       st.st_size!=(off_t)((uint64_t)spec->size_mib*LDTM_MIB))return 1;
+       st.st_size!=(off_t)(ldtm_image_bytes(spec)))return 1;
     char detail[512]={0};
     if(ldtm_raw_fixture(spec,path,false,detail,sizeof(detail))!=0)return 1;
     const char *id=spec->key;
@@ -1174,7 +1174,7 @@ static int verify_corruption(const LdtmFilesystemSpec *spec,const char *path)
     ldtm_raw_payload(expected,sizeof(expected),0u,0u);
     if(fstat(fd,&opened)!=0 || !S_ISREG(opened.st_mode) ||
        opened.st_dev!=st.st_dev || opened.st_ino!=st.st_ino ||
-       opened.st_size!=(off_t)((uint64_t)spec->size_mib*LDTM_MIB) ||
+       opened.st_size!=(off_t)(ldtm_image_bytes(spec)) ||
        pread(fd,actual,sizeof(actual),(off_t)target.offset)!=(ssize_t)sizeof(actual) ||
        memcmp(actual,expected,sizeof(actual))) {
         close(fd);
@@ -1216,7 +1216,7 @@ static int preflight_image(const LdtmFilesystemSpec *spec,
                        strerror(errno));
         goto cleanup;
     }
-    int sized = ftruncate(fd, (off_t)((uint64_t)spec->size_mib * LDTM_MIB)) == 0;
+    int sized = ftruncate(fd, (off_t)(ldtm_image_bytes(spec))) == 0;
     int closed = close(fd) == 0;
     if (!sized || !closed) {
         (void)snprintf(detail, capacity, "Cannot size or close provider preflight image");
@@ -1378,7 +1378,7 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
         int fd=ok?open(path,O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600):-1;
         if(fd<0)ok=0;
         else {
-            if(ftruncate(fd,(off_t)((uint64_t)spec->size_mib*LDTM_MIB))!=0)ok=0;
+            if(ftruncate(fd,(off_t)(ldtm_image_bytes(spec)))!=0)ok=0;
             if(close(fd)!=0)ok=0;
         }
         if(ok && qualify_corpus(spec,path,failure,sizeof(failure))!=0)ok=0;

@@ -24,7 +24,20 @@ typedef struct {
     uint32_t payload_mib;
     LdtmCreator creator;
     const char *note;
+    /* Exact, sub-MiB capacity for a disposable image. Production GPT
+     * discovery accepts whole MiB slots and leaves this field zero. */
+    uint32_t image_kib;
 } LdtmFilesystemSpec;
+static inline uint64_t ldtm_image_bytes(const LdtmFilesystemSpec *s)
+{
+    return s->image_kib ? (uint64_t)s->image_kib*1024u : (uint64_t)s->size_mib*LDTM_MIB;
+}
+static inline const char *ldtm_corpus_dir(const LdtmFilesystemSpec *s)
+{
+    /* CP/M uses numbered user areas, with files under user 00. */
+    return s->image_kib && s->key && s->key[0]=='c' && s->key[1]=='p' &&
+           s->key[2]=='m' && !s->key[3] ? "/00" : "/";
+}
 
 typedef struct {
     uint32_t files;

@@ -27,7 +27,7 @@ uint64_t ldtm_allocated_capacity_bytes(void) {
     size_t index;
     uint64_t total = 0U;
     for (index = 0U; index < ldtm_spec_count(); ++index) {
-        total += (uint64_t)ldtm_specs()[index].size_mib * LDTM_MIB;
+        total += ldtm_image_bytes(&ldtm_specs()[index]);
     }
     return total;
 }
@@ -50,7 +50,8 @@ LdtmFragmentProfile ldtm_fragment_profile(const LdtmFilesystemSpec *spec)
      * to the provider's selected payload budget. The chunk counts sum to
      * 100. Round down to a 64 KiB multiple where possible; the independent
      * extent and byte verifiers still have to prove the resulting corpus. */
-    if(spec && spec->payload_mib && spec->payload_mib<200u){
+    if(spec && spec->image_kib)profile.chunk_kib=1u;
+    else if(spec && spec->payload_mib && spec->payload_mib<200u){
         uint32_t kib=(spec->payload_mib*1024u)/100u;
         if(kib>=64u)kib-=kib%64u;
         profile.chunk_kib=kib;
@@ -82,7 +83,7 @@ uint64_t ldtm_profile_payload_bytes(const LdtmFragmentProfile *profile) {
 }
 
 uint64_t ldtm_target_payload_bytes(const LdtmFilesystemSpec *spec) {
-    if (spec == NULL || spec->payload_mib == 0U) return 0U;
+    if (spec == NULL || (!spec->image_kib && spec->payload_mib == 0U)) return 0U;
     const LdtmFragmentProfile profile = ldtm_fragment_profile(spec);
     return ldtm_profile_payload_bytes(&profile);
 }
@@ -106,13 +107,13 @@ int ldtm_build_sfdisk_script(char *buffer, size_t capacity) {
     if (appendf(buffer, capacity, &used, "label: gpt\n\n") != 0) return -1;
     for (index = 0U; index < ldtm_spec_count(); ++index) {
         const LdtmFilesystemSpec *spec = &ldtm_specs()[index];
-        if(!spec->size_mib || spec->creator==LDTM_CREATOR_MANUAL)return -1;
+        if((!spec->size_mib == !spec->image_kib) || spec->creator==LDTM_CREATOR_MANUAL)return -1;
         /* The ABI describes namespace semantics, not GPT type GUIDs. Use
          * the same generic test-data partition type for every provider. */
         const char *type = "linux";
         if (appendf(buffer, capacity, &used,
-                    "size=%uMiB, type=%s, name=\"%s\"\n",
-                    spec->size_mib, type, spec->label) != 0) return -1;
+                    "size=%u%s, type=%s, name=\"%s\"\n",
+                    spec->image_kib?spec->image_kib:spec->size_mib, spec->image_kib?"KiB":"MiB", type, spec->label) != 0) return -1;
     }
     return 0;
 }
@@ -259,8 +260,8 @@ int ldtm_catalogue_fingerprint(char output[65])
     for(size_t i=0;ok&&i<ldtm_spec_count();i++){
         const LdtmFilesystemSpec *s=&ldtm_specs()[i];
         char row[256];
-        int n=snprintf(row,sizeof row,"%s\t%s\t%u\t%u\t%u\n",
-                       s->key,s->label,s->size_mib,s->payload_mib,(unsigned)s->creator);
+        int n=snprintf(row,sizeof row,"%s\t%s\t%u\t%u\t%u\t%u\n",
+                       s->key,s->label,s->size_mib,s->payload_mib,(unsigned)s->creator,s->image_kib);
         ok=n>0&&(size_t)n<sizeof row&&EVP_DigestUpdate(ctx,row,(size_t)n)==1;
     }
     unsigned char hash[32];unsigned n=0;
