@@ -5,7 +5,7 @@ set -euo pipefail
 profile="${1:-}"
 case "$profile" in
   quality)
-    commands=(git cmake cc c++ make dpkg-deb pkg-config python3 udisksctl pkexec xvfb-run Xvfb xauth sha256sum jq gzip awk)
+    commands=(git cmake cc c++ make dpkg-deb pkg-config python3 udisksctl pkexec xvfb-run Xvfb xauth sha256sum gzip awk)
     packages=(gtk+-3.0 ext2fs openssl)
     ;;
   sanitizers)
@@ -13,7 +13,7 @@ case "$profile" in
     packages=(gtk+-3.0 ext2fs openssl)
     ;;
   release)
-    commands=(git jq curl sha256sum dpkg-deb gzip awk)
+    commands=(git c++ curl sha256sum dpkg-deb gzip awk)
     packages=()
     ;;
   *)

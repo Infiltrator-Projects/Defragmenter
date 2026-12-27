@@ -74,19 +74,24 @@ verify_source() {
     printf 'release %s is qualified at %s\n' "$version" "$expected_sha"
 }
 
+prepare_checks() {
+    local compiler=${CXX:-c++}
+    need_command "$compiler"
+    check_dir=$(mktemp -d)
+    trap 'rm -rf -- "$check_dir"' EXIT
+    check="$check_dir/release-check"
+    "$compiler" -std=c++17 "$PROJECT_ROOT/ci/release_check.cpp" -o "$check"
+}
+
 verify_main_protection() {
     require_github_context
     need_command curl
-    need_command jq
+    prepare_checks
 
-    local rules required
+    local rules
     rules=$(github_api GET \
         "https://api.github.com/repos/${GITHUB_REPOSITORY}/rules/branches/main")
-    for required in deletion non_fast_forward required_linear_history; do
-        jq -e --arg required "$required" \
-            'any(.[]; .type == $required)' <<<"$rules" >/dev/null ||
-            fail "main is missing permanent ${required} protection"
-    done
+    "$check" protections <<<"$rules" || fail "main is missing required protections"
 }
 
 load_artifacts() {
@@ -116,7 +121,7 @@ publish_release() {
     require_sha "$expected_sha"
     require_github_context
     need_command curl
-    need_command jq
+    prepare_checks
 
     [[ "$(git -C "$REPO_ROOT" rev-parse HEAD)" == "$expected_sha" ]] ||
         fail "publish attempted from a different commit than the qualified release"
@@ -124,8 +129,7 @@ publish_release() {
 
     local tag="v${RELEASE_VERSION}"
     local release_file status release_json upload_url
-    release_file=$(mktemp)
-    trap "rm -f '$release_file'" EXIT
+    release_file="$check_dir/existing-release"
 
     status=$(curl --silent --show-error --output "$release_file" --write-out '%{http_code}' \
         --header "Authorization: Bearer ${GH_TOKEN}" \
@@ -134,9 +138,7 @@ publish_release() {
         "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${tag}")
 
     if [[ "$status" == 200 ]]; then
-        jq -e --arg sha "$expected_sha" \
-            'select(.draft == false and .prerelease == false and .target_commitish == $sha)' \
-            "$release_file" >/dev/null ||
+        "$check" identity "$expected_sha" < "$release_file" ||
             fail "existing release ${tag} does not match the qualified commit"
     elif [[ "$status" == 404 ]]; then
         local body payload
@@ -146,12 +148,7 @@ publish_release() {
             '- Generic AMD64 Debian package' \
             '- Hardware-optimised local compile-and-install program' \
             '- SHA-256 manifest for both artefacts')
-        payload=$(jq -n \
-            --arg tag "$tag" \
-            --arg target "$expected_sha" \
-            --arg title "Defragmenter ${RELEASE_VERSION}" \
-            --arg body "$body" \
-            '{tag_name:$tag,target_commitish:$target,name:$title,body:$body,draft:false,prerelease:false}')
+        payload=$("$check" payload "$tag" "$expected_sha" "Defragmenter ${RELEASE_VERSION}" "$body")
         github_api POST \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases" \
             --header 'Content-Type: application/json' \
@@ -162,25 +159,14 @@ publish_release() {
     fi
 
     release_json=$(fetch_release "$tag")
-    jq -e --arg sha "$expected_sha" \
-        'select(.draft == false and .prerelease == false and .target_commitish == $sha)' \
-        <<<"$release_json" >/dev/null ||
+    "$check" identity "$expected_sha" <<<"$release_json" ||
         fail "published release ${tag} does not match the qualified commit"
-    upload_url=$(jq -er '.upload_url | split("{")[0]' <<<"$release_json")
-
-    local unexpected_assets asset asset_count
-    unexpected_assets=$(jq -r \
-        --arg deb "$RELEASE_DEB" --arg run "$RELEASE_RUN" --arg sums "$RELEASE_SUMS" \
-        '.assets[].name | select(. != $deb and . != $run and . != $sums)' \
-        <<<"$release_json")
-    [[ -z "$unexpected_assets" ]] ||
-        fail "release ${tag} contains unexpected assets: ${unexpected_assets}"
-
+    upload_url=$("$check" upload "$RELEASE_DEB" "$RELEASE_RUN" "$RELEASE_SUMS" <<<"$release_json")
+    local asset asset_count
     cd "$RELEASE_DIRECTORY"
     for asset in "$RELEASE_DEB" "$RELEASE_RUN" "$RELEASE_SUMS"; do
         release_json=$(fetch_release "$tag")
-        asset_count=$(jq --arg name "$asset" \
-            '[.assets[] | select(.name == $name)] | length' <<<"$release_json")
+        asset_count=$("$check" count "$asset" <<<"$release_json")
         if [[ "$asset_count" -eq 0 ]]; then
             github_api POST "${upload_url}?name=${asset}" \
                 --header 'Content-Type: application/octet-stream' \
@@ -192,18 +178,16 @@ publish_release() {
 
     release_json=$(fetch_release "$tag")
     local published_count expected_digest published_digest
-    published_count=$(jq '.assets | length' <<<"$release_json")
+    published_count=$("$check" total <<<"$release_json")
     [[ "$published_count" -eq 3 ]] ||
         fail "release ${tag} has an unexpected asset count"
 
     for asset in "$RELEASE_DEB" "$RELEASE_RUN" "$RELEASE_SUMS"; do
-        asset_count=$(jq --arg name "$asset" \
-            '[.assets[] | select(.name == $name)] | length' <<<"$release_json")
+        asset_count=$("$check" count "$asset" <<<"$release_json")
         [[ "$asset_count" -eq 1 ]] ||
             fail "release ${tag} does not contain exactly one ${asset}"
         expected_digest="sha256:$(sha256sum "$asset" | awk '{print $1}')"
-        published_digest=$(jq -er --arg name "$asset" \
-            '.assets[] | select(.name == $name) | .digest' <<<"$release_json")
+        published_digest=$("$check" digest "$asset" <<<"$release_json")
         [[ "$published_digest" == "$expected_digest" ]] ||
             fail "published asset ${asset} does not match the qualified artefact"
     done
@@ -217,7 +201,7 @@ wait_for_apt() {
     need_command curl
     need_command gzip
     need_command awk
-    need_command jq
+    prepare_checks
 
     local catalogue='https://infiltrator-projects.github.io/Infiltrator-Repository/catalogue/apps.json'
     local packages='https://infiltrator-projects.github.io/Infiltrator-Repository/dists/beta/main/binary-amd64/Packages.gz'
@@ -228,9 +212,7 @@ wait_for_apt() {
         cache_key="${GITHUB_RUN_ID:-manual}-${attempt}"
         catalogue_version=$(curl -fsSL --retry 2 --retry-delay 1 \
             -H 'Cache-Control: no-cache' "${catalogue}?release=${cache_key}" 2>/dev/null \
-            | jq -r --arg package "$RELEASE_PACKAGE" --arg digest "$expected_digest" \
-                '.[] | select(.package == $package and .sha256 == $digest) | (.version // empty)' \
-            | head -n1 || true)
+            | "$check" catalogue "$RELEASE_PACKAGE" "$expected_digest" || true)
 
         apt_match=false
         if curl -fsSL --retry 2 --retry-delay 1 \

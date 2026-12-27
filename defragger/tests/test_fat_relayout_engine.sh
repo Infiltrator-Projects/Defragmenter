@@ -17,7 +17,7 @@ fail() { echo "FAT COMMON V2 TEST FAILURE: $*" >&2; exit 1; }
 
 [[ -x "$FIXTURE" ]] || fail "missing Common V2 test-media consumer"
 [[ -x "$MAPPER" ]] || fail "missing production mapper"
-command -v jq >/dev/null || fail "missing JSON test assertion utility"
+"${CXX:-c++}" -std=c++17 "$ROOT/tests/media_check.cpp" -o "$WORK/media-check"
 for bits in 12 16 32; do
     "$FIXTURE" create "fat$bits" "$WORK/fat$bits.img" || fail "FAT$bits provider could not create media"
     "$FIXTURE" verify "fat$bits" "$WORK/fat$bits.img" || fail "FAT$bits provider payload verification failed"
@@ -41,19 +41,11 @@ for bits in 12 16 32; do
     # Same mapper command used by the production Test Media creator.
     "$MAPPER" "$image" --fstype "fat$bits" --cells 1 >"$WORK/fat$bits-map.json" ||
         fail "FAT$bits production fragmentation qualification failed"
-    jq -e '.backend_id == "fat'$bits'" and .fragmented_files >= 8 and
-           .unknown_bytes == 0 and
-           .map_accuracy == "exact-allocation" and
-           (if .directory_fragmentation_available then .fragmented_directories == 0 else (.fragmented_directories == null) end) and
-           .cell_count == 1 and .cells[0].fragmented > 0' "$WORK/fat$bits-map.json" >/dev/null ||
+    "$WORK/media-check" fat "fat$bits" "$WORK/fat$bits-map.json" ||
         fail "FAT$bits provider did not produce genuinely fragmented test files"
     "$MAPPER" "$image" --fstype "fat$bits" --cells 128 >"$WORK/fat$bits-detail.json" ||
         fail "FAT$bits detailed map failed"
-    jq -e --slurpfile one "$WORK/fat$bits-map.json" '
-        .fragmented_files == $one[0].fragmented_files and
-        .free_bytes == $one[0].free_bytes and .used_bytes == $one[0].used_bytes and
-        ([.cells[].fragmented]|add) == $one[0].cells[0].fragmented and
-        .cell_count == 128' "$WORK/fat$bits-detail.json" >/dev/null ||
+    "$WORK/media-check" detail "fat$bits" "$WORK/fat$bits-detail.json" "$WORK/fat$bits-map.json" ||
         fail "FAT$bits map totals changed with display resolution"
 
     # Analyse and unconfirmed writes must never modify the source image.

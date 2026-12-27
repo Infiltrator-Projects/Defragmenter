@@ -18,14 +18,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[].name' | while IFS= read -r branch; do
+          gh api --paginate "repos/$REPO/branches?per_page=100" --template '{{range .}}{{println .name}}{{end}}' | while IFS= read -r branch; do
             [ "$branch" != main ] || continue
-            sha="$(gh api "repos/$REPO/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)"
-            [ -n "$sha" ] || continue
-            encoded="$(jq -rn --arg name "$branch" '$name | @uri')"
-            ahead="$(gh api "repos/$REPO/compare/main...$encoded" --jq '.ahead_by' 2>/dev/null || true)"
+            sha="$(gh api "repos/$REPO/git/ref/heads/$branch" --template '{{.object.sha}}' 2>/dev/null || true)"
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+            encoded=
+            LC_ALL=C
+            for ((i=0; i<${#branch}; ++i)); do
+              c=${branch:i:1}
+              case "$c" in
+                [a-zA-Z0-9._~-]) encoded+="$c" ;;
+                *) printf -v byte '%%%02X' "'$c"; encoded+="$byte" ;;
+              esac
+            done
+            ahead="$(gh api "repos/$REPO/compare/main...$encoded" --template '{{printf "%.0f" .ahead_by}}' 2>/dev/null || true)"
             [ "$ahead" = 0 ] || continue
-            current="$(gh api "repos/$REPO/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)"
+            current="$(gh api "repos/$REPO/git/ref/heads/$branch" --template '{{.object.sha}}' 2>/dev/null || true)"
             if [ "$current" = "$sha" ]; then
               gh api --method DELETE "repos/$REPO/git/refs/heads/$branch"
             fi

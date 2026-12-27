@@ -20,7 +20,7 @@ jobs:
           # A new provider requires a reviewed geometry/corpus profile and an
           # actual real-corpus job; a missing implementation is not a pass.
           gh api --paginate '/orgs/Infiltrator-Projects/repos?per_page=100' \
-            --jq '.[] | select((.archived | not) and (.name | startswith("Filesystem-"))) | .full_name' \
+            --template '{{range .}}{{if eq .archived false}}{{println .full_name}}{{end}}{{end}}' | awk -F/ '$2 ~ /^Filesystem-/' \
             | LC_ALL=C sort -u > independent.txt
           awk '/^[[:space:]]*- repository: Infiltrator-Projects\/Filesystem-/ {print $3}' \
             .github/workflows/fragmented-media-qualification.yml \
@@ -201,7 +201,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist pkg
-          tag=$(gh release view -R "$FS_REPO" --json tagName --jq .tagName)
+          tag=$(gh release view -R "$FS_REPO" --json tagName --template '{{.tagName}}')
           test -n "$tag"
           gh release view "$tag" -R "$FS_REPO" --json tagName,publishedAt,url
           gh release download "$tag" -R "$FS_REPO" -p '*.deb' -D dist

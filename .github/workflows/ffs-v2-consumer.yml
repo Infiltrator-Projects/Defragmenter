@@ -28,7 +28,7 @@ jobs:
       - name: Install native build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config jq \
+          sudo apt-get install -y build-essential cmake pkg-config \
             libgtk-3-dev libssl-dev libext2fs-dev
       - name: Check out source-owned FFS Common V2 MAP implementation
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -67,23 +67,21 @@ jobs:
           file='/Defragmenter-TestData/fragmented-files/fragmented-00.bin'
           old="$(sha256sum "$image" | cut -d' ' -f1)"
           "$consumer" --list-installed-modules > defragger/build/ffs-v2-inventory.json
-          jq -e '.modules | any(.format_id=="ffs" and .abi==2 and
-                 .group_mask==76 and .capabilities==1 and .defrag_group==true)' \
-            defragger/build/ffs-v2-inventory.json
+          check="$PWD/defragger/build/media-check"
+          c++ -std=c++17 defragger/tests/media_check.cpp -o "$check"
+          "$check" inventory ffs defragger/build/ffs-v2-inventory.json
           "$consumer" volume-info "$image" --filesystem ffs > defragger/build/ffs-v2-volume.json
-          jq -e '.filesystem=="ffs" and .abi==2 and .total_bytes>0 and
-                 .source=="Common V2 VOLUME_QUERY"' defragger/build/ffs-v2-volume.json
+          "$check" query ffs defragger/build/ffs-v2-volume.json
           "$consumer" map "$image" --filesystem ffs --path="$file" \
             > defragger/build/ffs-v2-map.log
           # The actual Amiga worker must select FFS.so by its provider-owned
           # Common V2 CORE probe, not by interpreting DOS boot magic.
           worker="$PWD/defragger/build/defragmenter-affs-test-worker"
           "$worker" volume-info "$image" > defragger/build/ffs-v2-worker-volume.json
-          jq -e '.filesystem=="ffs" and .abi==2 and .total_bytes>0' \
-            defragger/build/ffs-v2-worker-volume.json
+          "$check" volume ffs defragger/build/ffs-v2-worker-volume.json
           "$worker" map "$image" --path="$file" > defragger/build/ffs-v2-worker-map.log
           for record in defragger/build/ffs-v2-worker-map.log defragger/build/ffs-v2-map.log; do
-            jq -e '.filesystem=="ffs" and .abi==2 and .extent_count==(.extents|length) and .extent_count>0' "$record"
+            "$check" mapped ffs "$record"
           done
           cmp defragger/build/ffs-v2-worker-map.log defragger/build/ffs-v2-map.log
           if "$consumer" map "$image" --filesystem ffs --path=/; then

@@ -29,7 +29,7 @@ jobs:
       - name: Install native build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config jq \
+          sudo apt-get install -y build-essential cmake pkg-config \
             libgtk-3-dev libssl-dev libext2fs-dev
       - name: Check out current authoritative UFS1.so
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -96,44 +96,42 @@ jobs:
           consumer=build/defragmenter-operation-engine-v2-test
           image="$PWD/build/ufs2-real.img"
           "$consumer" --list-installed-modules > build/ufs-v2-inventory.json
-          jq -e '.modules | any(.format_id == "ufs1" and .abi == 2)' build/ufs-v2-inventory.json
-          jq -e '.modules | any(.format_id == "ufs2" and .abi == 2)' build/ufs-v2-inventory.json
+          check="$PWD/build/media-check"
+          c++ -std=c++17 tests/media_check.cpp -o "$check"
+          "$check" inventory ufs1 build/ufs-v2-inventory.json
+          "$check" inventory ufs2 build/ufs-v2-inventory.json
           # The actual installed UFS worker must use the same current V2
           # provider, even when the historical V1 SO entry points are absent.
           worker=build/defragmenter-ufs-test-worker
           "$worker" volume-info "$image" > build/ufs2-worker-volume.json
-          jq -e '.filesystem == "ufs2" and .abi == 2 and .source == "Common V2 VOLUME_QUERY"' \
-            build/ufs2-worker-volume.json
+          "$check" source ufs2 build/ufs2-worker-volume.json
           "$worker" map "$image" --path /file000 > build/ufs2-worker-map.log
-          jq -e '.filesystem=="ufs2" and .abi==2 and .extent_count==(.extents|length) and .extent_count>0' build/ufs2-worker-map.log
+          "$check" mapped ufs2 build/ufs2-worker-map.log
           if "$worker" map "$image" --path /missing-file; then
             echo "ERROR: installed UFS worker invented a missing file via V2" >&2
             exit 1
           fi
           "$consumer" volume-info "$image" --filesystem ufs2 > build/ufs2-volume.json
-          jq -e '.filesystem == "ufs2" and .abi == 2 and .variant == 3
-                 and .block_bytes == 65536 and .total_bytes > 0
-                 and .free_bytes > 0 and .free_bytes < .total_bytes
-                 and .source == "Common V2 VOLUME_QUERY"' build/ufs2-volume.json
+          "$check" ufs ufs2 build/ufs2-volume.json
           # Automatic detection uses every installed SO, not a host alias table.
           "$consumer" volume-info "$image" > build/ufs2-auto.json
-          jq -e '.filesystem == "ufs2" and .abi == 2 and .total_bytes > 0' build/ufs2-auto.json
+          "$check" volume ufs2 build/ufs2-auto.json
           cmp build/ufs2-volume.json build/ufs2-auto.json
           if "$consumer" volume-info "$image" --filesystem ufs; then
             echo "ERROR: uninstalled generic identifier was accepted" >&2; exit 1
           fi
           "$consumer" volume-info "$image" --filesystem ufs2 \
             --sector-bytes=4096 > build/ufs2-4kn.json
-          jq -e '.filesystem == "ufs2" and .total_bytes > 0' build/ufs2-4kn.json
+          "$check" sector ufs2 build/ufs2-4kn.json
           # The UFS2 V2 provider owns actual directory, inode and indirect
           # block decoding. This >32-extent file exercises host pagination.
           "$consumer" map "$image" --filesystem ufs2 --path / > build/ufs2-root-map.log
           "$consumer" map "$image" --filesystem ufs2 --path /file000 > build/ufs2-file-map.log
           "$consumer" map "$image" --path /file000 > build/ufs2-alias-map.log
           for record in build/ufs2-root-map.log build/ufs2-file-map.log build/ufs2-alias-map.log; do
-            jq -e '.filesystem=="ufs2" and .abi==2 and .extent_count==(.extents|length)' "$record"
+            "$check" map ufs2 "$record"
           done
-          jq -e '.extent_count>32' build/ufs2-file-map.log
+          "$check" paged ufs2 build/ufs2-file-map.log
           cmp build/ufs2-file-map.log build/ufs2-alias-map.log
           if "$consumer" map "$image" --filesystem ufs2 --path /does-not-exist; then
             echo "ERROR: native UFS2 map invented an absent file" >&2
