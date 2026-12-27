@@ -49,12 +49,11 @@ def _installed() -> dict[str, dict]:
     assert all(m["abi"] == 2 for m in modules)
     result = {m["format_id"]: m for m in modules}
     assert len(result) == len(modules)
-    # Use the complete integration catalogue. Only the documentation-only
-    # VMFS6 release is optional and it must be visible if present.
+    # All independent providers, including VMFS6, ship a module.
     fixture = _read(ROOT / "tests" / "test_media_catalogue_fixture.c")
     wanted = set(re.findall(r'\{"([a-z0-9]+)", "LD_', fixture))
-    assert len(wanted) == 44
-    assert wanted - {"vmfs6"} <= set(result), sorted(wanted - set(result))
+    assert len(wanted) == 46
+    assert wanted <= set(result), sorted(wanted - set(result))
     return result
 
 

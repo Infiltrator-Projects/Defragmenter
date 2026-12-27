@@ -90,9 +90,9 @@ int main(void) {
     size_t count = 0U;
     const char *cursor;
 
-    CHECK(ldtm_spec_count() == 44U);
-    CHECK(ldtm_allocated_capacity_bytes() == UINT64_C(88319) * LDTM_MIB);
-    CHECK(ldtm_required_capacity_bytes() == (UINT64_C(88319) * LDTM_MIB) + LDTM_GIB);
+    CHECK(ldtm_spec_count() == 46U);
+    CHECK(ldtm_allocated_capacity_bytes() == UINT64_C(86718) * LDTM_MIB);
+    CHECK(ldtm_required_capacity_bytes() == (UINT64_C(86718) * LDTM_MIB) + LDTM_GIB);
     CHECK(fat12 != NULL && fat16 != NULL && ofs != NULL && ffs != NULL && sfs != NULL && pfs3 != NULL);
     CHECK(xfs != NULL && btrfs != NULL && ufs != NULL && zfs != NULL && apfs != NULL);
 
@@ -161,7 +161,7 @@ int main(void) {
     CHECK(fat16->size_mib == 2048U);
     CHECK(ofs->size_mib == 2048U && ffs->size_mib == 2048U);
     CHECK(sfs->size_mib == 2048U && pfs3->size_mib == 2048U);
-    CHECK(zfs->size_mib == 2048U && apfs->size_mib == 2048U);
+    CHECK(zfs->size_mib == 2048U && apfs->size_mib == 256U);
     CHECK(apfs->creator == LDTM_CREATOR_GENERIC_V2);
     CHECK(ldtm_build_sfdisk_script(script, sizeof(script)) == 0);
     CHECK(strstr(script, "label: gpt") == script);
@@ -204,6 +204,11 @@ int main(void) {
     CHECK(strstr(script, "name=\"LD_SFS2\"") != NULL);
     CHECK(ldtm_find_spec("ufs1") != NULL && ldtm_find_spec("sfs2") != NULL);
     CHECK(ldtm_find_spec("ufs") == NULL);
+    CHECK(ldtm_find_spec("minix1") && ldtm_find_spec("minix1")->size_mib == 63U);
+    CHECK(ldtm_find_spec("minix2") && ldtm_find_spec("minix2")->size_mib == 2048U);
+    CHECK(strstr(script, "name=\"LD_MINIX1\"") && strstr(script, "name=\"LD_MINIX2\""));
+    CHECK(ldtm_target_payload_bytes(ldtm_find_spec("minix1")) == UINT64_C(25)*LDTM_MIB);
+    CHECK(ldtm_target_payload_bytes(apfs) == UINT64_C(125)*LDTM_MIB);
     CHECK(ldtm_find_spec("minix3") != NULL && ldtm_find_spec("minix") == NULL);
     CHECK(strstr(script, "name=\"LD_MINIX3\"") != NULL);
     CHECK(strstr(script, "name=\"LD_ZFS\"") != NULL);
@@ -217,7 +222,11 @@ int main(void) {
     for (size_t i = 0U; i < sizeof(added)/sizeof(added[0]); ++i) {
         const LdtmFilesystemSpec *spec = ldtm_find_spec(added[i]);
         CHECK(spec && spec->creator == LDTM_CREATOR_GENERIC_V2);
-        CHECK(spec->size_mib == 2048U && ldtm_target_payload_bytes(spec) == UINT64_C(200)*LDTM_MIB);
+        if (strcmp(spec->key, "bfs") == 0) {
+            CHECK(spec->size_mib == 128U && ldtm_target_payload_bytes(spec) == UINT64_C(625)*LDTM_MIB/10U);
+        } else {
+            CHECK(spec->size_mib == 2048U && ldtm_target_payload_bytes(spec) == UINT64_C(200)*LDTM_MIB);
+        }
         CHECK(strstr(script, spec->label) != NULL);
     }
 

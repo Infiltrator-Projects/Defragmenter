@@ -3,7 +3,7 @@
  * This object is never linked into the installed Test Media application. */
 #include "test_media.h"
 
-static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
+static const LdtmFilesystemSpec LDTM_SPECS[] = {
     {"fat12", "LD_FAT12", 255U, 200U, LDTM_CREATOR_GENERIC_V2,
      "FAT12 extended 64 KiB allocation unit profile, below the FAT16 cluster-count boundary."},
     {"fat16", "LD_FAT16", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
@@ -28,12 +28,14 @@ static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
      "heterogeneous fragmented corpus in the qualified small-disk subset."},
     {"hfs", "LD_HFS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"hfsplus", "LD_HFSPLUS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
+    {"minix1", "LD_MINIX1", 63U, 31U, LDTM_CREATOR_GENERIC_V2, "V1 uses 16-bit zone numbers."},
+    {"minix2", "LD_MINIX2", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"minix3", "LD_MINIX3", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"ufs2", "LD_UFS2", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
      "UFS2 Common V2 provider must support the full corpus and exact fragmentation analysis."},
     {"zfs", "LD_ZFS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
      "ZFS Common V2 provider must create and verify the corpus; defragmentation is analysis-only."},
-    {"apfs", "LD_APFS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
+    {"apfs", "LD_APFS", 256U, 128U, LDTM_CREATOR_GENERIC_V2,
      "APFS Common V2 provider must create and verify the full fragmented corpus."},
     {"swap", "LD_SWAP", 2048U, 0U, LDTM_CREATOR_NO_NAMESPACE, "Swap contains no files."},
     {"ufs1", "LD_UFS1", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
@@ -50,7 +52,7 @@ static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
      "Common V2 default format and real corpus qualification required."},
     {"befs", "LD_BEFS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
      "Common V2 default format and real corpus qualification required."},
-    {"bfs", "LD_BFS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
+    {"bfs", "LD_BFS", 128U, 64U, LDTM_CREATOR_GENERIC_V2,
      "Common V2 default format and real corpus qualification required."},
     {"cpm", "LD_CPM", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
      "Common V2 default format and real corpus qualification required."},
@@ -88,7 +90,7 @@ static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
      "Common V2 default format and real corpus qualification required."}};
 
 const LdtmFilesystemSpec *ldtm_specs(void) { return LDTM_SPECS; }
-size_t ldtm_spec_count(void) { return 44U; }
+size_t ldtm_spec_count(void) { return sizeof LDTM_SPECS / sizeof LDTM_SPECS[0]; }
 
 
 size_t ldtm_provider_count(void){return ldtm_spec_count();}

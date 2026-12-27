@@ -378,6 +378,7 @@ static int create_contiguous_corpus(const MediaV2 *m,const IfsFsCoreOpsV2 *core,
                              void *session,uint32_t unit)
 {
     const uint32_t capacity=4u*1024u*1024u;
+    if (!unit || unit > capacity) return -1;
     uint8_t *buf=malloc(capacity);
     if(!buf)return -1;
     int rc=-1;char path[32],gap[32];
@@ -672,7 +673,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     stage="mounted allocation geometry";
     if(!profile_geometry_valid(m,&info))goto done;
     const uint32_t transfer=(!strcmp(id,"exfat") || !strcmp(id,"fat12") ||
-        !strcmp(id,"fat16") || !strcmp(id,"fat32"))?4u*1024u*1024u:
+        !strcmp(id,"fat16") || !strcmp(id,"fat32") || !strcmp(id,"sysv"))?4u*1024u*1024u:
         (!strcmp(id,"btrfs") || !strcmp(id,"ext4") || !strcmp(id,"xfs"))?1024u*1024u:65536u;
     actual=malloc(transfer);expected=malloc(transfer);
     if(!actual || !expected){stage="payload buffer allocation";goto done;}

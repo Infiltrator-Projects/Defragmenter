@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # V2-only installed consumer matrix; real-media tests remain in each FS repo.
-name: Verify all 44 independent filesystem Common V2 APIs
+name: Verify all 46 independent filesystem Common V2 APIs
 on:
   push:
     branches: [main]
@@ -52,6 +52,12 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-HFSPlus
             format_id: hfsplus
             module_file: HFSPLUS.so
+          - repository: Infiltrator-Projects/Filesystem-Minix1
+            format_id: minix1
+            module_file: MINIX1.so
+          - repository: Infiltrator-Projects/Filesystem-Minix2
+            format_id: minix2
+            module_file: MINIX2.so
           - repository: Infiltrator-Projects/Filesystem-Minix3
             format_id: minix3
             module_file: MINIX3.so
