@@ -71,7 +71,7 @@ Json map_catalogue(const BackendInfo& backend,const Json& payload,
         throw std::runtime_error("Common V2 catalogue has wrong identity or ABI");
     const auto total=required_u64(payload,"device_bytes");
     if(!total)throw std::runtime_error("Common V2 catalogue has no target geometry");
-    std::vector<UnitRange> occupied,fragmented;
+    std::vector<UnitRange> occupied,fragmented,metadata;
     for(const auto& extent:payload.at("file_extents").array()) {
         if(!extent.is_array() || extent.array().size()!=3U)
             throw std::runtime_error("Malformed Common V2 file extent");
@@ -109,6 +109,7 @@ Json map_catalogue(const BackendInfo& backend,const Json& payload,
                 allocated+=length;display=1U;
             } else if(state==IFS_FS_SPACE_RESERVED) {
                 reserved+=length;display=1U;
+                metadata.push_back({start,end});
             } else unknown+=length;
             ranges.push_back({start,end,display});
             cursor=end;
@@ -133,6 +134,9 @@ Json map_catalogue(const BackendInfo& backend,const Json& payload,
         {{"fragmentation_available",Json(file_catalogue)},
         {"fragmentation_basis",Json(file_catalogue ? "Common V2 file extent catalogue" : "unavailable")}});
     if(physical) {
+        // A reservation is a subset of used space. A healthy filesystem's
+        // superblocks and allocation tables are not damaged sectors.
+        overlay_ranges(result.at("cells").array(),std::move(metadata),"reserved");
         set(result,"reserved_bytes",Json::unsigned_integer(reserved));
         set(result,"allocated_bytes",Json::unsigned_integer(allocated));
     }

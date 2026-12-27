@@ -89,6 +89,16 @@ int main()
                  "privileged mapper rejects invalid map-cell bounds") && ok;
     }
 
+    ok = check(
+             rejects([] {
+                 (void)helper_command(
+                     "operation-engine",
+                     {"defrag", "/dev/test", "--filesystem", "fat12",
+                      "--write", "--confirm", "/dev/test", "--journal",
+                      "/var/lib/defragmenter/state/1000/test.journal"}, 1000U);
+             }),
+             "Common V2 rejects a caller-supplied journal path") && ok;
+
     const auto unmount = helper_command(
         "udisksctl", {"unmount", "-b", "/dev/sda2"}, 1000U);
     ok = check(

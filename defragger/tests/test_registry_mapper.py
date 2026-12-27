@@ -12,7 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("DEFRAGMENTER_BUILD_DIR", str(ROOT / "build")))
-MAPPER = BUILD / "defragmenter-mapper"
+from test_architecture import _consumer, _backends_by_id, _installed
+
+MAPPER = _consumer("mapper")
 assert MAPPER.is_file(), f"missing native mapper: {MAPPER}"
 
 listed_result = subprocess.run(
@@ -25,19 +27,18 @@ listed_result = subprocess.run(
 payload = json.loads(listed_result.stdout)
 assert payload["schema"] == 2
 manifest = payload["backends"]
-assert len(manifest) == 20
-# SWAP.so supports Common V2 CORE probe and VOLUME format only.
-# It cannot report an allocation map until its DEFRAG group exists.
-assert all(
-    (int(item["capabilities"]) & 3) == 3
-    for item in manifest if item["id"] != "swap"
-)
-swap = next(item for item in manifest if item["id"] == "swap")
-assert int(swap["capabilities"]) == 0
-assert swap["operations"] == []
-backend_ids = {item["id"] for item in manifest}
-assert len(backend_ids) == 20
-assert {"ext2", "ext3", "ext4"} <= backend_ids
+engine = _backends_by_id()
+installed = _installed()
+assert len(manifest) == len(engine) == len(installed)
+assert {item["id"]: item for item in manifest} == engine
+assert set(engine) == set(installed)
+# Read-only physical media can expose maps without a file namespace.
+for item in manifest:
+    if installed[item["id"]]["capabilities"] & 1:
+        assert item["capabilities"] & 3 == 3
+assert engine["swap"]["operations"] == []
+assert not engine["swap"]["capabilities"] & ~3
+assert {"ext2", "ext3", "ext4", "minix3", "ufs1", "ufs2"} <= set(engine)
 
 equals_form = subprocess.run(
     [str(MAPPER), "--list-backends", "--fstype=ntfs", "--cells=128"],
@@ -100,7 +101,12 @@ with tempfile.TemporaryDirectory(prefix="defragger-fat-map-") as temp_dir:
         )
         allocation = json.loads(mapped.stdout)
         assert allocation["backend_id"] == variant
-        assert allocation["data_clusters"] > 0
+        assert allocation["total_units"] * allocation["unit_size"] == fat_image.stat().st_size
+        assert allocation["map_accuracy"] == "exact-allocation"
+        assert allocation["unknown_bytes"] == 0
+        assert allocation["allocated_bytes"] > 0 and allocation["free_bytes"] > 0
+        assert allocation["used_bytes"] + allocation["free_bytes"] == allocation["total_bytes"]
+        assert allocation["fragmented_files"] == 8
         assert allocation["cell_count"] == len(allocation["cells"])
 
         # Generic FAT names are routing hints only. The native parser remains

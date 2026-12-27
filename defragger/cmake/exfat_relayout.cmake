@@ -6,5 +6,5 @@ if(BUILD_TESTING)
                 "${EXFAT_WORKER_FOR_TESTS}")
     set_tests_properties(defragmenter-exfat-relayout PROPERTIES
         ENVIRONMENT
-            "PYTHONDONTWRITEBYTECODE=1")
+            "${V2_CONSUMER_ENV};PYTHONDONTWRITEBYTECODE=1;DEFRAGMENTER_BUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}")
 endif()

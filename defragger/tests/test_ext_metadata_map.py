@@ -36,7 +36,7 @@ def main() -> None:
 
     primary = Path(os.environ.get("DEFRAGMENTER_EXT_WORKER", BUILD / "defragmenter-ext-worker"))
     metadata = Path(os.environ.get("DEFRAGMENTER_EXT_METADATA_WORKER", BUILD / "ext-metadata-worker"))
-    mapper = BUILD / "defragmenter-mapper"
+    mapper = Path(os.environ.get("DEFRAGMENTER_MAPPER", BUILD / "defragmenter-mapper"))
     fixture = BUILD / "defragmenter-ext-fixture"
     for program in (primary, metadata, mapper, fixture):
         assert program.is_file(), f"missing native EXT test executable: {program}"
@@ -48,31 +48,36 @@ def main() -> None:
 
         allocation = run_json(primary, "analyse-json", str(image))
         classified = run_json(metadata, "analyse-json", str(image))
-        assert classified["block_size"] == allocation["block_size"]
-        assert classified["total_blocks"] == allocation["total_blocks"]
-
-        free_ranges = [tuple(item) for item in allocation["free_ranges"]]
-        metadata_ranges = [tuple(item) for item in classified["metadata_ranges"]]
-        assert metadata_ranges, "EXT classifier returned no filesystem metadata"
-        assert len(metadata_ranges) >= 3, metadata_ranges
-        for reserved in metadata_ranges:
-            assert reserved[0] < reserved[1]
-            assert all(
-                not ranges_overlap(reserved, free_range)
-                for free_range in free_ranges
-            ), (reserved, free_ranges)
-
-        expected_metadata_blocks = sum(end - start for start, end in metadata_ranges)
-        mapped = run_json(
-            mapper, str(image), "--fstype", "ext4", "--cells", "8192"
-        )
-        metadata_cells = [cell for cell in mapped["cells"] if int(cell.get("bad", 0))]
-        assert metadata_cells, "EXT GUI map did not expose metadata/reserved cells"
-        mapped_metadata_blocks = sum(int(cell["bad"]) for cell in mapped["cells"])
-        assert mapped_metadata_blocks == expected_metadata_blocks
-        assert int(mapped["details"]["metadata_blocks_mapped"]) == expected_metadata_blocks
-        assert mapped["details"]["metadata_basis"].startswith("native C EXT")
-        assert all(int(cell["bad"]) <= int(cell["used"]) for cell in mapped["cells"])
+        # make_ext4_image.c creates 16 groups of 8192 4 KiB blocks.
+        # FLEX_BG puts all 32 bitmaps and 16 inode tables (256 blocks
+        # each) directly after the primary superblock and descriptor.
+        # SPARSE_SUPER2 puts the two backup pairs in groups 1 and 2.
+        block = 4096
+        expected = [(0, (2 + 32 + 16 * 256) * block)]
+        expected.extend((n * block, (n + 2) * block) for n in (8192, 16384))
+        for payload in (classified, allocation):
+            assert payload["abi"] == 2 and payload["filesystem"] == "ext4"
+            assert payload["device_bytes"] == 16 * 8192 * block == image.stat().st_size
+            ranges = payload["allocation_ranges"]
+            assert [(a, b) for a, b, state in ranges if state == 3] == expected
+            for a, b, state in ranges:
+                if state == 1:
+                    assert all(not ranges_overlap((a, b), r) for r in expected)
+            assert payload["fragmented_files"] >= 2
+        assert classified["allocation_ranges"] == allocation["allocation_ranges"]
+        mapped = run_json(mapper, str(image), "--fstype", "ext4", "--cells", "8192")
+        assert mapped["reserved_bytes"] == sum(b - a for a, b in expected)
+        assert mapped["free_bytes"] == allocation["allocation_free_bytes"]
+        assert mapped["unknown_bytes"] == allocation["allocation_unknown_bytes"]
+        assert mapped["used_bytes"] == mapped["allocated_bytes"] + mapped["reserved_bytes"]
+        assert mapped["cell_count"] == len(mapped["cells"]) == 8192
+        for cell in mapped["cells"]:
+            lo, hi = cell["start"], cell["end"] + 1
+            assert cell["reserved"] == sum(
+                max(0, min(hi, b) - max(lo, a)) for a, b in expected
+            )
+            assert cell["bad"] == 0 and cell["reserved"] <= cell["used"]
+            assert cell["used"] + cell["free"] + cell["unknown"] == hi - lo
 
     print("EXT metadata/reserved allocation-map classification tests passed")
 

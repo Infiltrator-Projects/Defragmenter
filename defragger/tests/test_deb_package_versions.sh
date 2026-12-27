@@ -23,18 +23,20 @@ if [ "${LD_TEST_FAKE_CMAKE:-0}" = 1 ]; then
             "$DESTDIR/Programs" \
             "$DESTDIR/usr/share/icons/hicolor/96x96/apps" \
             "$DESTDIR/usr/share/app-install/icons"
-                for program in defragmenter defragmenter-test-media; do
+        for program in defragmenter defragmenter-test-media; do
             printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/Programs/$program"
             chmod 0755 "$DESTDIR/Programs/$program"
         done
-        : >"$DESTDIR/System/Commands/Defragmenter/fat/defragmenter-fat-worker"
-        chmod 0755 "$DESTDIR/System/Commands/Defragmenter/fat/defragmenter-fat-worker"
         for program in defragmenter-privileged-helper defragmenter-operation-engine defragmenter-mapper; do
             printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/System/Commands/Defragmenter/$program"
             chmod 0755 "$DESTDIR/System/Commands/Defragmenter/$program"
         done
-        printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/System/Commands/Defragmenter/ext4/ext-metadata-worker"
-        chmod 0755 "$DESTDIR/System/Commands/Defragmenter/ext4/ext-metadata-worker"
+        if [ "${LD_TEST_LEAK_WORKER:-0}" = 1 ]; then
+            : >"$DESTDIR/System/Commands/Defragmenter/fat/defragmenter-fat-worker"
+            chmod 0755 "$DESTDIR/System/Commands/Defragmenter/fat/defragmenter-fat-worker"
+            printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/System/Commands/Defragmenter/ext4/ext-metadata-worker"
+            chmod 0755 "$DESTDIR/System/Commands/Defragmenter/ext4/ext-metadata-worker"
+        fi
         cp "$LD_TEST_SOURCE_ROOT/gui/ui/art/hero-landscape.jpg" "$DESTDIR/System/Resources/Themes/Defragmenter/art/hero-landscape.jpg"
         cp "$LD_TEST_SOURCE_ROOT/packaging/io.github.defragmenter.png" \
             "$DESTDIR/System/Resources/Icons/defragmenter.png"
@@ -57,6 +59,7 @@ ln -s "$ROOT/tests/test_deb_package_versions.sh" "$WORK/bin/cmake"
 
 PACKAGE="$WORK/defragmenter_${NATIVE_VERSION}_amd64.deb"
 LD_TEST_REAL_CMAKE=$(command -v cmake)
+build_test_package() {
 PATH="$WORK/bin:$PATH" \
 LD_TEST_FAKE_CMAKE=1 \
 LD_TEST_REAL_CMAKE="$LD_TEST_REAL_CMAKE" \
@@ -67,6 +70,15 @@ DEB_PACKAGE_VERSION="$NATIVE_VERSION" \
 BUILD_DIR="$WORK/build" \
 OUTPUT_PATH="$PACKAGE" \
     "$ROOT/packaging/build-deb.sh" >/dev/null
+}
+# Simulate a staging regression before constructing the valid package.
+if LD_TEST_LEAK_WORKER=1 build_test_package 2>"$WORK/rejection"; then
+    echo 'Packaging accepted test-only commands' >&2
+    exit 1
+fi
+grep -Fq 'Filesystem-specific command escaped the test-only build' "$WORK/rejection"
+[ ! -e "$PACKAGE" ]
+LD_TEST_LEAK_WORKER=0 build_test_package
 
 [ "$(dpkg-deb -f "$PACKAGE" Package)" = defragmenter ]
 [ "$(dpkg-deb -f "$PACKAGE" Version)" = "$NATIVE_VERSION" ]
@@ -80,9 +92,12 @@ for program in defragmenter defragmenter-test-media; do
 done
 [ ! -e "$WORK/extracted/Programs/defragmenter-desktop" ]
 [ ! -e "$WORK/extracted/System/Filesystems/Defragmenter" ]
+[ ! -e "$WORK/extracted/System/Commands/Defragmenter/fat/defragmenter-fat-worker" ]
+[ ! -e "$WORK/extracted/System/Commands/Defragmenter/ext4/ext-metadata-worker" ]
 for resource in \
-    System/Commands/Defragmenter/fat/defragmenter-fat-worker \
-    System/Commands/Defragmenter/ext4/ext-metadata-worker \
+    System/Commands/Defragmenter/defragmenter-operation-engine \
+    System/Commands/Defragmenter/defragmenter-mapper \
+    System/Commands/Defragmenter/defragmenter-privileged-helper \
     System/Resources/Icons/defragmenter.png \
     System/Resources/Documentation/Defragmenter.pdf
 do

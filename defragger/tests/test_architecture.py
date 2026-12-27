@@ -35,8 +35,31 @@ def _build_dir() -> Path:
     return ROOT / "build"
 
 
+def _consumer(name: str) -> Path:
+    # Production binaries never honour the staging-directory override.
+    suffix = "-v2-test" if os.environ.get("IFS_TEST_MODULE_PARENT") else ""
+    return _build_dir() / ("defragmenter-" + name + suffix)
+
+
+def _installed() -> dict[str, dict]:
+    payload = json.loads(subprocess.check_output(
+        [_consumer("operation-engine"), "--list-installed-modules"], text=True))
+    assert payload["schema"] == 1 and payload["authority_available"]
+    modules = payload["modules"]
+    assert all(m["abi"] == 2 for m in modules)
+    result = {m["format_id"]: m for m in modules}
+    assert len(result) == len(modules)
+    # Use the complete integration catalogue. Only the documentation-only
+    # VMFS6 release is optional and it must be visible if present.
+    fixture = _read(ROOT / "tests" / "test_media_catalogue_fixture.c")
+    wanted = set(re.findall(r'\{"([a-z0-9]+)", "LD_', fixture))
+    assert len(wanted) == 44
+    assert wanted - {"vmfs6"} <= set(result), sorted(wanted - set(result))
+    return result
+
+
 def _registry_manifest() -> dict[str, object]:
-    engine = _build_dir() / "defragmenter-operation-engine"
+    engine = _consumer("operation-engine")
     assert engine.is_file(), f"native operation engine is unavailable: {engine}"
     completed = subprocess.run(
         [str(engine), "--list-plugins"],
@@ -89,7 +112,8 @@ def test_native_languages_are_declared_at_the_project_boundary() -> None:
 
 def test_registry_manifest_is_the_capability_authority() -> None:
     backends = _backends_by_id()
-    assert len(backends) == 20
+    installed = _installed()
+    assert set(backends) == set(installed)
 
     writable = 0
     read_only = 0
@@ -99,6 +123,14 @@ def test_registry_manifest_is_the_capability_authority() -> None:
         assert isinstance(capabilities, int)
         assert isinstance(operations, list)
 
+        flags = installed[backend_id]["capabilities"]
+        expected = set()
+        if flags & 14 == 14:  # plan, execute and verify
+            expected.update(("defrag", "growth-defrag"))
+        if flags & 16:  # recovery
+            expected.add("recover")
+        assert {op["name"] for op in operations} == expected, backend_id
+        assert len(operations) == len(expected)
         if operations:
             writable += 1
             assert capabilities & CAP_DEFRAG, (
@@ -143,34 +175,22 @@ def test_registry_exposes_mapper_policy_without_hidden_source_lists() -> None:
 def test_filesystem_policy_remains_owned_by_native_packages() -> None:
     # Applications only provide trusted SO loaders and format-neutral services.
     # No source tree of filesystem-specific algorithms may remain in gui/.
-    formats_to_loader = {
-        "affs": "affs", "apfs": "apfs", "btrfs": "btrfs",
-        "exfat": "exfat", "ext2": "ext", "ext3": "ext", "ext4": "ext",
-        "fat12": "fat", "fat16": "fat", "fat32": "fat",
-        "hfs": "hfs", "hfsplus": "hfsplus", "minix": "minix",
-        "ntfs": "ntfs", "pfs3": "pfs3", "sfs": "sfs",
-        "swap": "swap", "ufs": "ufs", "xfs": "xfs", "zfs": "zfs",
-    }
     backends = _backends_by_id()
-    assert set(backends) == set(formats_to_loader), (
-        f"module mapping must cover every registered filesystem: {set(backends) ^ set(formats_to_loader)}"
-    )
-    for backend_id, module in formats_to_loader.items():
-        loader = ROOT / "native" / f"{module}_module_loader.c"
-        assert loader.is_file(), (backend_id, loader)
+    assert set(backends) == set(_installed())
+    dispatcher = _read(ROOT / "native" / "common_v2_worker.h")
+    assert "ifs_filesystem_module_find_readonly_v2(" in dispatcher
+    assert "ifs_filesystem_module_run(" in dispatcher
+    # The registry is dynamic. Legacy worker front ends still present in
+    # source must use the shared host even if no longer installed.
+    loaders = list((ROOT / "native").glob("*_module_loader.c"))
+    assert loaders
+    for loader in loaders:
         contents = _read(loader)
-        # FAT uses its own older, strictly verified dlopen/dlsym host.
-        # Other filesystems use the common trusted module-call host.
-        # Requiring lowercase "ifs_" would falsely reject valid uppercase
-        # IFS_FAT_* ABI names despite genuine module-only dispatch.
-        trusted_dispatch = (
-            "ifs_filesystem_module_call" in contents
-            or "ifs_filesystem_module_run" in contents
-            or ("dlopen(" in contents and "dlsym(" in contents)
-        )
-        assert ".so" in contents and trusted_dispatch, (
-            f"{backend_id} must use a trusted module ABI, not local filesystem code"
-        )
+        assert "dlopen(" not in contents and "dlsym(" not in contents, loader
+        assert ("ifs_v2_worker_dispatch(" in contents or
+                "ifs_filesystem_module_run(" in contents), loader
+        for group in re.findall(r'formats\[\]\s*=\s*\{([^}]+)\}', contents):
+            assert set(re.findall(r'"([^"]+)"', group)) <= set(backends), loader
     filesystem_dir = GUI / "filesystems"
     if filesystem_dir.exists():
         leftover = [
@@ -241,7 +261,14 @@ def test_media_uses_only_the_generic_common_v2_corpus_host() -> None:
 def test_common_is_a_versioned_dependency_not_copied_source() -> None:
     common = ROOT / "shared" / "infiltratr-common"
     assert common.is_dir()
-    assert _read(common / "VERSION").strip() == "1.19.88"
+    expected = subprocess.check_output(
+        ["git", "-C", ROOT.parent, "rev-parse", "HEAD:defragger/shared/infiltratr-common"],
+        text=True).strip()
+    actual = subprocess.check_output(["git", "-C", common, "rev-parse", "HEAD"],
+                                     text=True).strip()
+    assert expected == actual
+    assert _read(common / "VERSION") == subprocess.check_output(
+        ["git", "-C", common, "show", expected + ":VERSION"], text=True)
 
     # One repository-level declaration owns the gitlink. Do not mirror
     # .gitmodules inside the application directory.

@@ -1067,7 +1067,9 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
             fputs("Common V2 volume query returned invalid geometry\n",stderr);
     } else if(recovering) {
         uint64_t repaired=0u;
-        operation_ok=defrag->recover(volume,0u,&repaired)==IFS_FS_OK;
+        const int status=defrag->recover(volume,0u,&repaired);
+        operation_ok=status==IFS_FS_OK;
+        if(!operation_ok)fprintf(stderr,"Common V2 recovery failed (%d)\n",status);
 
     } else if(catalogue) {
         extent_output=tmpfile();
@@ -1081,15 +1083,21 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     } else {
         void *plan=NULL;
         const uint32_t policy=growing?10u:0u;
+        const char *phase="planning";
         int rc=defrag->plan(volume,path,policy,&plan);
         if(rc==IFS_FS_OK && plan) {
             uint64_t moved=0u;
+            phase="execution";
             rc=defrag->execute(volume,plan,&moved);
-            if(rc==IFS_FS_OK)rc=defrag->verify(volume,plan);
+            if(rc==IFS_FS_OK) {
+                phase="verification";
+                rc=defrag->verify(volume,plan);
+            }
             operation_ok=rc==IFS_FS_OK;
             defrag->release_plan(volume,plan);
-
         }
+        if(!operation_ok)
+            fprintf(stderr,"Common V2 relocation %s failed (%d)\n",phase,rc);
     }
     /* Always unmount; never report successful mutation until both provider
      * volume sync and exclusive descriptor durability have succeeded. */

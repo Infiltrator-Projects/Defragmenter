@@ -159,7 +159,7 @@ static void check_inside(GtkWidget *window, GtkWidget *widget)
     CHECK(y + gtk_widget_get_allocated_height(widget) <= gtk_widget_get_allocated_height(window));
 }
 
-typedef struct { LdtmApp *app; unsigned int phase; } LayoutProbe;
+typedef struct { LdtmApp *app; unsigned int phase; gint64 deadline; } LayoutProbe;
 static gboolean layout_probe(gpointer user_data)
 {
     LayoutProbe *probe = user_data;
@@ -237,10 +237,17 @@ static gboolean layout_probe(gpointer user_data)
         gtk_button_clicked(GTK_BUTTON(find_named(window, "ldtm-view-log")));
         CHECK(g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(app->result_stack)), "log") == 0);
         test_final_worker_output(app);
+        probe->deadline = g_get_monotonic_time() + 3 * G_TIME_SPAN_SECOND;
         ++probe->phase; return G_SOURCE_CONTINUE;
     }
     if (probe->phase == 3U) {
         GtkAdjustment *log_scroll = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(find_named(window, "ldtm-log-scroll")));
+        /* Wait for the actual end position, including asynchronous layout
+         * and animation. Keep a finite deadline and the original assertion. */
+        if (gtk_adjustment_get_value(log_scroll) + gtk_adjustment_get_page_size(log_scroll) <
+            gtk_adjustment_get_upper(log_scroll) - 2.0 &&
+            g_get_monotonic_time() < probe->deadline)
+            return G_SOURCE_CONTINUE;
         CHECK(gtk_adjustment_get_value(log_scroll) + gtk_adjustment_get_page_size(log_scroll) >= gtk_adjustment_get_upper(log_scroll) - 2.0);
         capture_window(window, "LDTM_GUI_TEST_LOG_SCREENSHOT");
         gtk_stack_set_visible_child_name(GTK_STACK(app->result_stack), "details");
@@ -268,7 +275,7 @@ int main(int argc, char **argv)
         LDTM_DEVICE_COL_SUMMARY, "USB test disk • 119.1 GiB • USB\nSerial: UI-FIXTURE\nIdentity locked for test fixture", -1);
     gtk_combo_box_set_active(app.device_combo, 0);
     gtk_widget_show_all(app.window);
-    LayoutProbe probe = { &app, 0U };
+    LayoutProbe probe = { &app, 0U, 0 };
     g_timeout_add(150U, layout_probe, &probe);
     gtk_main();
     CHECK(probe.phase == 5U);

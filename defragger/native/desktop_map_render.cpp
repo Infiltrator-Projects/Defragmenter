@@ -81,6 +81,7 @@ std::uint32_t map_cell_rgb(const Json& cell)
     } overlays[] = {
         {"directory", directory_colour, 0.58},
         {"fragmented", fragmented_colour, 0.70},
+        {"reserved", metadata_colour, 0.58},
         {"bad", metadata_colour, 0.58},
     };
     for (const auto& overlay : overlays) {
@@ -196,7 +197,7 @@ gboolean desktop_draw_map(
             Json::unsigned_integer(number(cells[end - 1U], "end"));
         for (const auto* key : {
                  "free", "outside", "used", "unknown",
-                 "fragmented", "directory", "bad"}) {
+                 "fragmented", "directory", "reserved", "bad"}) {
             std::uint64_t total_value = 0U;
             for (std::size_t index = begin; index < end; ++index)
                 total_value += number(cells[index], key);

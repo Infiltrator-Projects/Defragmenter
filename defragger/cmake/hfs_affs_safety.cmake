@@ -14,7 +14,7 @@ if(BUILD_TESTING)
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_affs_native.py")
     set_tests_properties(defragmenter-affs-native-integration PROPERTIES
         ENVIRONMENT
-            "PYTHONDONTWRITEBYTECODE=1;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/gui:${CMAKE_CURRENT_SOURCE_DIR}/tests;DEFRAGMENTER_BUILD_DIR=${CMAKE_CURRENT_BINARY_DIR};DEFRAGMENTER_AFFS_WORKER=${AFFS_WORKER_FOR_TESTS};IFS_TEST_MODULE_PARENT=${OFS_DEFRAG_TEST_MODULE_PARENT}")
+            "${V2_CONSUMER_ENV};PYTHONDONTWRITEBYTECODE=1;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/gui:${CMAKE_CURRENT_SOURCE_DIR}/tests;DEFRAGMENTER_BUILD_DIR=${CMAKE_CURRENT_BINARY_DIR};DEFRAGMENTER_AFFS_WORKER=${AFFS_WORKER_FOR_TESTS};IFS_TEST_MODULE_PARENT=${OFS_DEFRAG_TEST_MODULE_PARENT}")
 
     # Structural verification reads source from the independent canonical
     # FFS repository; the production application must not ship that engine.
@@ -31,8 +31,8 @@ if(BUILD_TESTING)
     add_test(
         NAME defragmenter-hfsplus-native-integration
         COMMAND "${Python3_EXECUTABLE}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hfsplus_native.py")
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/common_v2_relayout.py" hfsplus)
     set_tests_properties(defragmenter-hfsplus-native-integration PROPERTIES
         ENVIRONMENT
-            "PYTHONDONTWRITEBYTECODE=1;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/gui:${CMAKE_CURRENT_SOURCE_DIR}/tests;DEFRAGMENTER_BUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}")
+            "${V2_CONSUMER_ENV};PYTHONDONTWRITEBYTECODE=1;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/gui:${CMAKE_CURRENT_SOURCE_DIR}/tests;DEFRAGMENTER_BUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}")
 endif()

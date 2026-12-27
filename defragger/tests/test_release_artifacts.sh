@@ -115,9 +115,9 @@ cmake -S "$ROOT" -B "$UFS_BUILD" \
     -DOFS_DEFRAG_TEST_MODULE_PARENT="$UFS_MODULE_PARENT" \
     -DBUILD_TESTING=ON >/dev/null
 cmake --build "$UFS_BUILD" --target defragmenter-test-media-raw-test -j2 >/dev/null
-"$UFS_BUILD/defragmenter-test-media-raw-test" qualify-create ufs "$WORK/ufs2.img"
-"$UFS_BUILD/defragmenter-test-media-raw-test" verify ufs "$WORK/ufs2.img"
-"$UFS_BUILD/defragmenter-test-media-raw-test" verify-corruption ufs "$WORK/ufs2.img"
+"$UFS_BUILD/defragmenter-test-media-raw-test" qualify-create ufs2 "$WORK/ufs2.img"
+"$UFS_BUILD/defragmenter-test-media-raw-test" verify ufs2 "$WORK/ufs2.img"
+"$UFS_BUILD/defragmenter-test-media-raw-test" verify-corruption ufs2 "$WORK/ufs2.img"
 
 "$ROOT/tests/test_local_installer_end_to_end.sh" "$RUN"
 

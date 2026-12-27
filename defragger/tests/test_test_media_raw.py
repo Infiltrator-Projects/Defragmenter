@@ -83,10 +83,37 @@ def qualify(fs: str, parent: Path) -> None:
         # schema or an exact map fabricated from an incomplete catalogue.
         run(FIXTURE, "qualify-create", fs, image, timeout=900)
         run(FIXTURE, "verify", fs, image, timeout=900)
-        if fs != "swap":
+        if fs in ("swap", "zfs"):
+            # These have no corpus file. Destroy both ends of our own
+            # disposable image, including redundant labels. Verify refusal,
+            # restore every byte, and prove that identification returns.
+            n = 512 * 1024
+            size = image.stat().st_size
+            assert size >= 2 * n
+            with image.open("r+b", buffering=0) as disk:
+                first = disk.read(n)
+                disk.seek(size - n)
+                last = disk.read(n)
+                assert len(first) == len(last) == n and (any(first) or any(last))
+                try:
+                    for at in (0, size - n):
+                        disk.seek(at)
+                        assert disk.write(bytes(n)) == n
+                    os.fsync(disk.fileno())
+                    bad = run(FIXTURE, "verify", fs, image, timeout=900, fails=True)
+                    assert bad.returncode == 1, bad
+                finally:
+                    for at, data in ((0, first), (size - n, last)):
+                        disk.seek(at)
+                        assert disk.write(data) == n
+                    os.fsync(disk.fileno())
+            run(FIXTURE, "verify", fs, image, timeout=900)
+        else:
             run(FIXTURE, "verify-corruption", fs, image, timeout=900)
-        if fs not in ("swap", "zfs"):
             run(FIXTURE, "qualify-defrag", fs, image, timeout=900)
+            # The successful ordinary run has finished checking this
+            # image. The independent growth run does not reuse it.
+            image.unlink()
             growth = work / "growth.img"
             run(FIXTURE, "qualify-create", fs, growth, timeout=900)
             run(FIXTURE, "qualify-growth", fs, growth, timeout=900)

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * SWAPSPACE2 is a page store, not a relocatable file allocation tree.
- * Qualify the real independent SWAP.so formatter and probe, then require the
- * Defragmenter allocation mapper to reject the absent Common V2 DEFRAG group
- * without changing one byte of the media. This does not claim map support.
+ * The current provider can inspect media but cannot defragment files.
+ * Require the summary to account for the header and mark the remainder
+ * unknown, preserving every source byte.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
@@ -143,10 +143,16 @@ int main(int argc, char **argv)
         goto done;
     }
     int result = run(argv[2], map, log, sizeof(log));
-    if (result != 2 ||
-        !strstr(log, "allocation mapping is unavailable for this filesystem")) {
-        fprintf(stderr, "SWAP mapper must fail closed (exit 2), got %d: %s\n",
-                result, log);
+    if (result != 0 || !strstr(log, "\"backend_id\":\"swap\"") ||
+        !strstr(log, "\"map_accuracy\":\"summary\"") ||
+        !strstr(log, "\"cell_count\":8,") ||
+        !strstr(log, "\"defrag_qualified\":false") ||
+        !strstr(log, "\"growth_qualified\":false") ||
+        !strstr(log, "\"fragmentation_available\":false") ||
+        !strstr(log, "\"reserved_bytes\":4096,") ||
+        !strstr(log, "\"total_bytes\":2147483648,") ||
+        !strstr(log, "\"unknown_bytes\":2147479552,")) {
+        fprintf(stderr, "SWAP summary invalid, exit %d: %s\n",result,log);
         goto done;
     }
     if (media_sha256(image, after) != 0 ||
@@ -155,10 +161,10 @@ int main(int argc, char **argv)
         goto done;
     }
     if (run(argv[1], verify, log, sizeof(log)) != 0) {
-        fprintf(stderr, "SWAP.so verification failed after refusal: %s\n", log);
+        fprintf(stderr, "SWAP.so verification failed after mapping: %s\n", log);
         goto done;
     }
-    puts("SWAP V2: format/probe passed; unsupported mapping rejected; media unchanged");
+    puts("SWAP V2: format/probe passed; header-only summary verified; media unchanged");
     failed = 0;
 done:
     unlink(image);

@@ -28,7 +28,7 @@ static const LdtmFilesystemSpec LDTM_SPECS[44U] = {
      "heterogeneous fragmented corpus in the qualified small-disk subset."},
     {"hfs", "LD_HFS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"hfsplus", "LD_HFSPLUS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
-    {"minix", "LD_MINIX", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
+    {"minix3", "LD_MINIX3", 2048U, 200U, LDTM_CREATOR_GENERIC_V2, ""},
     {"ufs2", "LD_UFS2", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,
      "UFS2 Common V2 provider must support the full corpus and exact fragmentation analysis."},
     {"zfs", "LD_ZFS", 2048U, 200U, LDTM_CREATOR_GENERIC_V2,

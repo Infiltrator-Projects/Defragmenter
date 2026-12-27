@@ -188,6 +188,14 @@ int main(int argc, char **argv)
     const LdtmFilesystemSpec *spec = ldtm_find_spec(argv[2]);
     if (spec == NULL)
         return 2;
+    if (!strcmp(argv[1],"verify-packed") || !strcmp(argv[1],"verify-growth")) {
+        char diagnostic[512]={0};
+        const int growth=!strcmp(argv[1],"verify-growth");
+        int rc=require_fragmentation_state(spec,argv[3],growth?2:0,
+                                           diagnostic,sizeof(diagnostic));
+        fprintf(rc?stderr:stdout,"%s\n",diagnostic);
+        return rc!=0;
+    }
     if (strcmp(argv[1], "verify-corruption") == 0)
         return verify_corruption(spec, argv[3]);
     if (strcmp(argv[1], "qualify-defrag") == 0)
@@ -212,12 +220,15 @@ int main(int argc, char **argv)
         if (qualified) {
             FILE *state = tmpfile();
             CHECK(state != NULL);
+            /* Discard the negative control's diagnostic before reporting
+             * the result of the real create-and-verify operation. */
+            detail[0] = 0;
             result = create_raw_and_populate(spec, argv[3], state);
             CHECK(fclose(state) == 0);
         } else {
             result = ldtm_raw_fixture(spec, argv[3], create, detail, sizeof(detail));
         }
     }
-    fprintf(result == 0 ? stdout : stderr, "%s\n", detail);
+    if (detail[0]) fprintf(result == 0 ? stdout : stderr, "%s\n", detail);
     return result != 0;
 }

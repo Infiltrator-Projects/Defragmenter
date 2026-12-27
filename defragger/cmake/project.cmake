@@ -312,9 +312,10 @@ target_link_libraries(defragmenter-fat-worker PRIVATE
 
 # Test-only overrides are compiled into a separate binary, never the installed host.
 set(FAT_DEFRAG_SOURCE_DIR "" CACHE PATH "Filesystems FAT defrag source for unit tests")
+set(OFS_DEFRAG_TEST_MODULE_PARENT "" CACHE PATH "Disposable Common V2 module test parent")
 set(FAT_DEFRAG_TEST_MODULE_PARENT "" CACHE PATH "Disposable FAT module test parent")
 set(FAT_WORKER_FOR_TESTS "$<TARGET_FILE:defragmenter-fat-worker>")
-if(BUILD_TESTING AND FAT_DEFRAG_TEST_MODULE_PARENT)
+if(BUILD_TESTING AND (FAT_DEFRAG_TEST_MODULE_PARENT OR OFS_DEFRAG_TEST_MODULE_PARENT))
     add_executable(defragmenter-fat-test-worker native/fat_module_loader.c)
     target_include_directories(defragmenter-fat-test-worker PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/native" "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
@@ -502,7 +503,6 @@ target_compile_definitions(defragmenter-affs-worker PRIVATE _FILE_OFFSET_BITS=64
 target_link_libraries(defragmenter-affs-worker PRIVATE
     defragmenter-filesystem-module-host defragmenter-fs-host-services)
 
-set(OFS_DEFRAG_TEST_MODULE_PARENT "" CACHE PATH "Disposable OFS module test parent")
 set(AFFS_WORKER_FOR_TESTS "$<TARGET_FILE:defragmenter-affs-worker>")
 if(BUILD_TESTING AND OFS_DEFRAG_TEST_MODULE_PARENT)
     add_library(defragmenter-filesystem-module-test-host STATIC native/filesystem_module_host.c)
@@ -935,11 +935,26 @@ if(BUILD_TESTING)
     # Filesystem-owned FAT Common V2 tests compile with their independent SOs.
     # Defragmenter never embeds the obsolete FAT V1 process-host worker.
 
+    # Derive the consumer programs from targets in this build. A cached
+    # production build may still contain stale disposable worker binaries.
+    set(V2_CONSUMER_ENV
+        "IFS_TEST_MODULE_PARENT=${OFS_DEFRAG_TEST_MODULE_PARENT}"
+        "DEFRAGMENTER_FAT_WORKER=${FAT_WORKER_FOR_TESTS}")
+    foreach(format IN ITEMS affs btrfs exfat ext hfs hfsplus ntfs xfs)
+        string(TOUPPER "${format}" upper)
+        if(TARGET defragmenter-${format}-test-worker)
+            list(APPEND V2_CONSUMER_ENV
+                "DEFRAGMENTER_${upper}_WORKER=$<TARGET_FILE:defragmenter-${format}-test-worker>")
+        endif()
+    endforeach()
+    if(TARGET defragmenter-mapper-v2-test)
+        list(APPEND V2_CONSUMER_ENV "DEFRAGMENTER_MAPPER=$<TARGET_FILE:defragmenter-mapper-v2-test>")
+    endif()
     add_test(NAME defragmenter-tests
              COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_tests.sh
                      ${FAT_WORKER_FOR_TESTS})
-    set_tests_properties(defragmenter-tests PROPERTIES
-        ENVIRONMENT "DEFRAGMENTER_FAT_WORKER=${FAT_WORKER_FOR_TESTS}")
+    set_tests_properties(defragmenter-tests PROPERTIES RESOURCE_LOCK defragmenter_media_space
+        ENVIRONMENT "${V2_CONSUMER_ENV}")
     # Legacy crash-journal tests depend on the retired process-host ABI.
     # Provider-owned V2 recovery tests must run before any FAT SO advertises
     # DEFRAG.RECOVER; the current reader has only the verified MAP capability.

@@ -146,6 +146,13 @@ int main(int argc, char** argv) {
         int rc=0;
         if(filesystem.empty() || filesystem=="auto")
             rc=ifs_filesystem_module_detect_installed_v2(path.c_str(),format,sizeof(format),module,sizeof(module));
+        else if(filesystem=="vfat" || filesystem=="fat" || filesystem=="msdos") {
+            // The kernel name identifies the family only. Exactly one
+            // installed provider must identify the on-disk width.
+            const char* candidates[]={"fat12","fat16","fat32"};
+            rc=ifs_filesystem_module_detect_v2(path.c_str(),candidates,3u,
+                format,sizeof(format),module,sizeof(module));
+        }
         else {
             const char* requested[]={filesystem.c_str()};
             rc=ifs_filesystem_module_detect_v2(path.c_str(),requested,1u,format,sizeof(format),module,sizeof(module));

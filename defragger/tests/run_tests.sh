@@ -45,17 +45,21 @@ c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -pthread \
     "$ROOT/tests/native_worker_smoke.cpp" -o "$WORK/native-worker-smoke"
 "$WORK/native-worker-smoke" ext-catalog-fuzz
 "$WORK/native-worker-smoke" worker-entrypoints
-DEFRAGMENTER_BUILD_DIR="$BUILD_DIR" PYTHONPATH="$ROOT/tests" python3 "$ROOT/tests/test_native_top3.py"
-DEFRAGMENTER_BUILD_DIR="$BUILD_DIR" PYTHONPATH="$ROOT/tests" python3 "$ROOT/tests/test_affs_native.py"
-DEFRAGMENTER_BUILD_DIR="$BUILD_DIR" PYTHONPATH="$ROOT/tests" python3 "$ROOT/tests/test_hfsplus_native.py"
-DEFRAGMENTER_BUILD_DIR="$BUILD_DIR" PYTHONPATH="$ROOT/tests" python3 "$ROOT/tests/test_hfs_native.py"
-python3 "$ROOT/tests/test_xfs_writer.py"
+# V2 negotiates capabilities with the selected filesystem provider.
+# Exercise the current worker and mapper together. The old process-host
+# CLI and private journal flags are retained only in historical fixtures.
+python3 "$ROOT/tests/test_v2_media_boundaries.py"
+for filesystem in ext4 ntfs exfat hfsplus hfs xfs; do
+    python3 "$ROOT/tests/common_v2_relayout.py" "$filesystem"
+done
+python3 "$ROOT/tests/test_affs_native.py"
 if [[ -x "$XFS_NATIVE_TEST" ]]; then "$XFS_NATIVE_TEST"; fi
 if [[ -x "$XFS_METADATA_TEST" ]]; then "$XFS_METADATA_TEST"; fi
 
 # FAT12, FAT16 and FAT32 must be dispatched through trusted Common V2
 # providers only. The filesystem repositories own allocation/mutation tests.
-bash "$ROOT/tests/test_fat_relayout_engine.sh" "$FAT_WORKER" "$BUILD_DIR/defragmenter-test-media-raw-test"
+bash "$ROOT/tests/test_fat_relayout_engine.sh" "$FAT_WORKER" "$BUILD_DIR/defragmenter-test-media-raw-test" \
+    "${DEFRAGMENTER_MAPPER:-$BUILD_DIR/defragmenter-mapper}"
 
 # An invalid HFS target still fails closed.
 if "$HFS_ANALYSER" defrag /dev/null >"$WORK/hfs-write.log" 2>&1; then

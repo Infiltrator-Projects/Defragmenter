@@ -160,6 +160,7 @@ void desktop_live_reset(Json& map, std::vector<Json>& cells, const Json& payload
         values["fragmented"] = Json::unsigned_integer(0);
         values["directory"] = Json::unsigned_integer(0);
         values["bad"] = Json::unsigned_integer(0);
+        values["reserved"] = Json::unsigned_integer(0);
     }
     auto mark = [&](std::uint64_t begin, std::uint64_t length) {
         const auto limit = product(total, unit);
@@ -237,7 +238,7 @@ void desktop_live_cells(Json& map, std::vector<Json>& cells, const Json& payload
             if (index >= cells.size()) continue;
             Json::Object cell;
             for (const auto* key : {"start", "end", "free", "used", "unknown", "outside",
-                                    "fragmented", "directory", "bad"})
+                                    "fragmented", "directory", "reserved", "bad"})
                 cell[key] = Json::unsigned_integer(number(update, key));
             patches[static_cast<std::size_t>(index)] = Json(std::move(cell));
         }

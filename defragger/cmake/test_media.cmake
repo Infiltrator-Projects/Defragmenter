@@ -90,18 +90,17 @@ if(BUILD_TESTING)
     # Start the longer EXT family early; no format, payload or assertion is skipped.
     set(LDTM_NATIVE_FIXTURE_FORMATS
         ext2 ext3 ext4 xfs btrfs ntfs
-        fat12 fat16 fat32 exfat hfs hfsplus minix ufs zfs)
+        fat12 fat16 fat32 exfat hfs hfsplus minix3 ufs1 ufs2 zfs)
     foreach(ldtm_fs IN LISTS LDTM_NATIVE_FIXTURE_FORMATS)
         add_test(NAME "defragmenter-test-media-native-${ldtm_fs}"
             COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_test_media_raw.py"
                 "${CMAKE_BINARY_DIR}" "${ldtm_fs}")
         set_tests_properties("defragmenter-test-media-native-${ldtm_fs}"
-            PROPERTIES TIMEOUT 1800
+            # Some native profiles fill almost the entire volume.
+            # Share a scratch-space lock when running ctest -j.
+            PROPERTIES TIMEOUT 1800 RESOURCE_LOCK defragmenter_media_space
                 ENVIRONMENT "DEFRAGMENTER_FAT_WORKER=${FAT_WORKER_FOR_TESTS};DEFRAGMENTER_EXT_WORKER=${EXT_WORKER_FOR_TESTS};DEFRAGMENTER_EXT_METADATA_WORKER=${EXT_METADATA_WORKER_FOR_TESTS}")
     endforeach()
-    # SWAP.so exposes V2 CORE/VOLUME only, not a DEFRAG map. Qualify its
-    # real native fixture and fail-closed mapper contract in C, not by
-    # pretending that SWAP can report filesystem allocation extents.
     # A missing provider must be refused before any target bytes change.
     add_executable(defragmenter-test-media-missing-so-test
         tests/test_media_missing_so.c)
@@ -118,8 +117,9 @@ if(BUILD_TESTING)
     add_test(NAME defragmenter-test-media-native-swap
         COMMAND "$<TARGET_FILE:defragmenter-swap-native-v2-test>"
             "$<TARGET_FILE:defragmenter-test-media-raw-test>"
-            "$<TARGET_FILE:defragmenter-mapper-cpp>")
-    set_tests_properties(defragmenter-test-media-native-swap PROPERTIES TIMEOUT 240)
+            "$<TARGET_FILE:defragmenter-mapper-v2-test>")
+    set_tests_properties(defragmenter-test-media-native-swap PROPERTIES TIMEOUT 240
+        ENVIRONMENT "IFS_TEST_MODULE_PARENT=${OFS_DEFRAG_TEST_MODULE_PARENT}")
     add_executable(defragmenter-test-media-gui-test
         tests/test_test_media_gui.c tests/test_media_catalogue_fixture.c test_media/test_media_theme.c)
     target_include_directories(defragmenter-test-media-gui-test PRIVATE

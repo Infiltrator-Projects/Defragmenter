@@ -610,6 +610,8 @@ static int verify_native_growth(const MediaV2 *m,const IfsFsModuleApiV2 *api,
 static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
 {
     MediaV2 *m=opaque;
+    const char *id=m?provider(m->spec):NULL;
+    if(!id || !*id)return -1;
     const IfsFsModuleApiV2 *api=qualify(symbol,m);
     if(!api || !m->path)return -1;
     const IfsFsCoreOpsV2 *core=
@@ -642,11 +644,11 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
          * GPT partition identity is independent of the filesystem label. */
         const char *label=(m->profile.flags&IFS_FS_FORMAT_ACCEPTS_LABEL)?"LDTM":NULL;
         stage="VOLUME.FORMAT";
-        fprintf(stderr,"LDTM_PHASE\tFormatting %s\n",provider(m->spec));
+        fprintf(stderr,"LDTM_PHASE\tFormatting %s\n",id);
         const int rc=volume->format(&runtime,variant,label,0u);
         if(rc!=IFS_FS_OK) {
             fprintf(stderr,"%s Common V2 FORMAT failed (variant %u, error %d)\n",
-                    provider(m->spec),(unsigned)variant,rc);
+                    id,(unsigned)variant,rc);
             goto done;
         }
         {
@@ -654,7 +656,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
             stage="CORE.PROBE exact format variant";
             if(core->probe(&runtime,&detected)!=IFS_FS_OK || detected!=m->profile.probe_variant) {
                 fprintf(stderr,"%s: expected variant %u, detected %u\n",
-                        provider(m->spec),(unsigned)m->profile.probe_variant,(unsigned)detected);
+                        id,(unsigned)m->profile.probe_variant,(unsigned)detected);
                 goto done;
             }
         }
@@ -669,9 +671,9 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     mounted=1;
     stage="mounted allocation geometry";
     if(!profile_geometry_valid(m,&info))goto done;
-    const char *id=provider(m->spec);
     const uint32_t transfer=(!strcmp(id,"exfat") || !strcmp(id,"fat12") ||
-        !strcmp(id,"fat16") || !strcmp(id,"fat32"))?4u*1024u*1024u:65536u;
+        !strcmp(id,"fat16") || !strcmp(id,"fat32"))?4u*1024u*1024u:
+        (!strcmp(id,"btrfs") || !strcmp(id,"ext4") || !strcmp(id,"xfs"))?1024u*1024u:65536u;
     actual=malloc(transfer);expected=malloc(transfer);
     if(!actual || !expected){stage="payload buffer allocation";goto done;}
     char path[32],entry_name[768];
@@ -685,7 +687,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
         /* Alternate the first and second halves to force interleaved file
          * growth through the provider's own allocation/CoW machinery. */
         stage="CORE.WRITE";
-        fprintf(stderr,"LDTM_PHASE\tWriting fragmented %s corpus\n",provider(m->spec));
+        fprintf(stderr,"LDTM_PHASE\tWriting fragmented %s corpus\n",id);
         if(contiguous_layout(m)) {
             if(create_contiguous_corpus(m,core,session,info.block_bytes)!=0)goto done;
         } else if(blocked_growth(m)) {
@@ -709,7 +711,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
                     const int rc=core->write(session,path,at,expected,n);
                     if(rc!=IFS_FS_OK) {
                         fprintf(stderr,"%s: write %s at %llu (%u bytes) failed: %d\n",
-                                provider(m->spec),path,(unsigned long long)at,n,rc);
+                                id,path,(unsigned long long)at,n,rc);
                         goto done;
                     }
                     at+=n;
@@ -732,7 +734,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
         mounted=1;
         if(!profile_geometry_valid(m,&info))goto done;
     }
-    fprintf(stderr,"LDTM_PHASE\tChecking %s corpus and payload\n",provider(m->spec));
+    fprintf(stderr,"LDTM_PHASE\tChecking %s corpus and payload\n",id);
     stage="CORE.LIST";
     unsigned seen=0u;
     int directory_complete=0;
@@ -784,7 +786,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
             if(file_fragmented(map,session,path,length,runtime.volume_bytes,
                 info.block_bytes,host,&displaced)!=0) {
                 fprintf(stderr,"%s: incomplete Common V2 extent map for %s\n",
-                        provider(m->spec),path);
+                        id,path);
                 goto done;
             }
             /* The eight target files establish the initial workload. After
@@ -792,7 +794,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
              * must be contiguous; do not discard their fragmentation result. */
             if(m->require_contiguous && displaced) {
                 fprintf(stderr,"%s: post-mutation file remains fragmented: %s\n",
-                        provider(m->spec),path);
+                        id,path);
                 goto done;
             }
             if(file<LDTM_TARGET_FILE_COUNT) {
@@ -837,7 +839,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     result=0;
 done:
     if(result!=0)
-        fprintf(stderr,"%s Common V2 corpus failed at %s\n",provider(m->spec),stage);
+        fprintf(stderr,"%s Common V2 corpus failed at %s\n",id,stage);
     if(mounted && core->unmount(session)!=IFS_FS_OK)result=-1;
     if(m->create && host->sync_target(host->context,&m->binding.target)!=0)
         result=-1;

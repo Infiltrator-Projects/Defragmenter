@@ -204,6 +204,8 @@ int main(void) {
     CHECK(strstr(script, "name=\"LD_SFS2\"") != NULL);
     CHECK(ldtm_find_spec("ufs1") != NULL && ldtm_find_spec("sfs2") != NULL);
     CHECK(ldtm_find_spec("ufs") == NULL);
+    CHECK(ldtm_find_spec("minix3") != NULL && ldtm_find_spec("minix") == NULL);
+    CHECK(strstr(script, "name=\"LD_MINIX3\"") != NULL);
     CHECK(strstr(script, "name=\"LD_ZFS\"") != NULL);
     CHECK(strstr(script, "type=linux, name=\"LD_SWAP\"") != NULL);
     cursor = script;

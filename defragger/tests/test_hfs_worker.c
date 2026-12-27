@@ -124,26 +124,16 @@ int main(int argc, char **argv)
 
     CHECK(run_worker(argv[1], "identify", image, NULL, NULL,
                      output, sizeof(output)) == 0);
-    CHECK(strcmp(output,
-                 "{\"filesystem\":\"hfs\",\"block_size\":512,\"total_blocks\":16}\n") == 0);
-
-    CHECK(run_worker(argv[1], "map", image, "--cells", "4",
-                     output, sizeof(output)) == 0);
-    CHECK(strstr(output,
-                 "\"filesystem\":\"hfs\",\"map_accuracy\":\"exact\","
-                 "\"unit_size\":512,\"total_units\":16,\"cell_count\":4") != NULL);
-    CHECK(strstr(output,
-                 "\"start\":0,\"end\":3,\"free\":1,\"used\":3,\"unknown\":0") != NULL);
-    CHECK(strstr(output,
-                 "\"start\":4,\"end\":7,\"free\":3,\"used\":1,\"unknown\":0") != NULL);
-    CHECK(strstr(output,
-                 "\"start\":8,\"end\":11,\"free\":4,\"used\":0,\"unknown\":0") != NULL);
-    CHECK(strstr(output,
-                 "\"start\":12,\"end\":15,\"free\":3,\"used\":1,\"unknown\":0") != NULL);
-    CHECK(strstr(output,
-                 "\"total_bytes\":8192,\"free_bytes\":5632,"
-                 "\"used_bytes\":2560,\"unknown_bytes\":0") != NULL);
-    CHECK(strstr(output, "\"header_free_blocks\":11") != NULL);
+    CHECK(strcmp(output, "{\"filesystem\":\"hfs\"}\n") == 0);
+    /* The header-only sample deliberately has no valid catalogue. Probe
+     * it by identity, but never promote its unchecked bitmap to an exact
+     * map. The provider-created image is checked in common_v2_relayout.py. */
+    CHECK(run_worker(argv[1], "volume-info", image, NULL, NULL,
+                     output, sizeof(output)) == 1);
+    CHECK(run_worker(argv[1], "analyse-json", image, NULL, NULL,
+                     output, sizeof(output)) == 1);
+    CHECK(run_worker(argv[1], "defrag", image, NULL, NULL,
+                     output, sizeof(output)) != 0);
 
     write_all(fd, invalid_signature, sizeof(invalid_signature), 1024);
     CHECK(run_worker(argv[1], "identify", image, NULL, NULL,

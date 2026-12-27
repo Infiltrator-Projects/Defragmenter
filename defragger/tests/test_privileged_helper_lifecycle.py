@@ -84,8 +84,7 @@ def run_case(mode, program):
             arguments = ["/dev/test", "--fstype", "fat12", "--cells", "1024"]
             if program == "operation-engine":
                 arguments = ["defrag", "/dev/test", "--filesystem", "fat12",
-                             "--write", "--confirm", "/dev/test",
-                             "--journal", "/var/lib/defragmenter/state/1000/test.journal"]
+                             "--write", "--confirm", "/dev/test"]
             send({"action": "run", "id": 1, "program": program, "argv": arguments})
             if mode == "immediate-stop":
                 send({"action": "stop", "id": 2})
@@ -191,8 +190,7 @@ def run_uncooperative_case():
             send({
                 "action": "run", "id": 20, "program": "operation-engine",
                 "argv": ["defrag", "/dev/test", "--filesystem", "fat12",
-                         "--write", "--confirm", "/dev/test", "--journal",
-                         "/var/lib/defragmenter/state/1000/test.journal"],
+                         "--write", "--confirm", "/dev/test"],
             })
             started = read_event("started", 20)
             pid = started["pid"]

@@ -17,8 +17,11 @@ NATIVE_PACKAGE_VERSION="${VERSION}+native1"
 OUTPUT=${1:-"$ROOT/Defragmenter-${VERSION}-local-folder.run"}
 TEMPLATE="$ROOT/packaging/local-run-header.sh.in"
 [ ! -L /Temporary ] || { echo '/Temporary must not be a symbolic link' >&2; exit 1; }
-[ -d /Temporary ] && [ -w /Temporary ] || { echo 'A writable /Temporary is required' >&2; exit 1; }
-WORK=$(mktemp -d "/Temporary/defragmenter-run-build.XXXXXX")
+# Source and Debian package builds run without system privileges.
+scratch=/Temporary
+if [ ! -d "$scratch" ] || [ ! -w "$scratch" ]; then scratch=${TMPDIR:-/tmp}; fi
+case "$scratch" in /*) ;; *) echo 'An absolute build directory is required' >&2; exit 1 ;; esac
+WORK=$(mktemp -d -- "$scratch/defragmenter-run-build.XXXXXX")
 export TMPDIR="$WORK" TMP="$WORK" TEMP="$WORK"
 COMMON_DIR="$ROOT/shared/infiltratr-common"
 COMMON_COMMIT=$(git -C "$REPO_ROOT" rev-parse HEAD:defragger/shared/infiltratr-common 2>/dev/null) || fail 'HEAD does not contain the Libraries gitlink'
