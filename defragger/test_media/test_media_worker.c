@@ -1361,6 +1361,7 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
                                char *detail,size_t capacity)
 {
     if(ldtm_common_v2_layout(spec)==IFS_FS_LAYOUT_NO_NAMESPACE)return 0;
+    unsigned missing_replay=0u;
     for(uint32_t policy=0u;policy<=10u;policy+=10u) {
     unsigned proven_replay=0u;
     /* Each crash starts from a separately formatted and verified
@@ -1420,11 +1421,18 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
         }
     }
     if(!proven_replay) {
-        (void)snprintf(detail,capacity,"No durable recovery replay was demonstrated");
-        return -1;
+        fprintf(stderr,"%s: all post-crash payloads matched for policy %u, but no durable replay was demonstrated\n",
+                spec->key,policy);
+        missing_replay|=policy==0u?1u:2u;
+        continue;
     }
     printf("%s: interrupted native relocation policy %u and independent replay qualification passed\n",
            spec->key,policy);
+    }
+    if(missing_replay) {
+        (void)snprintf(detail,capacity,"No durable recovery replay was demonstrated for %s",
+            missing_replay==3u?"either policy":missing_replay==1u?"policy 0":"policy 10");
+        return -1;
     }
     (void)snprintf(detail,capacity,"Both Common V2 recovery policies passed");
     return 0;

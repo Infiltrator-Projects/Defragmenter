@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define LDTM_MIB UINT64_C(1048576)
 #define LDTM_GIB UINT64_C(1073741824)
@@ -35,8 +36,7 @@ static inline uint64_t ldtm_image_bytes(const LdtmFilesystemSpec *s)
 static inline const char *ldtm_corpus_dir(const LdtmFilesystemSpec *s)
 {
     /* CP/M uses numbered user areas, with files under user 00. */
-    return s->image_kib && s->key && s->key[0]=='c' && s->key[1]=='p' &&
-           s->key[2]=='m' && !s->key[3] ? "/00" : "/";
+    return s->image_kib && s->key && !strcmp(s->key,"cpm") ? "/00" : "/";
 }
 
 typedef struct {
