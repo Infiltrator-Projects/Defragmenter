@@ -1330,16 +1330,25 @@ static int recovery_fixture_call(const IfsDefragHostV2 *host,void *symbol,void *
         info.structure_bytes=sizeof(info);
         if(core->mount(&runtime,&session,&info)!=IFS_FS_OK || !session)
             goto done;
-        if(defrag->plan(session,"/",f->policy,&plan)!=IFS_FS_OK || !plan)
+        int planned=defrag->plan(session,"/",f->policy,&plan);
+        if(planned!=IFS_FS_OK || !plan){
+            fprintf(stderr,"%s: recovery test could not plan policy %u (status %d)\n",
+                    id,f->policy,planned);
             goto done;
+        }
         recovery_flushes=0u;recovery_boundary=f->boundary;
         uint64_t moved=0u;
         /* A return here means the chosen durable boundary was not hit.
          * It must never be mistaken for an interrupted relocation. */
-        (void)defrag->execute(session,plan,&moved);
+        int executed=defrag->execute(session,plan,&moved);
         recovery_boundary=UINT_MAX;
-    }else if(defrag->recover(session,0u,&f->repaired)==IFS_FS_OK)
-        rc=0;
+        fprintf(stderr,"%s: execute returned %d after %u successful flushes before barrier %u\n",
+                id,executed,recovery_flushes,f->boundary);
+    }else {
+        int recovered=defrag->recover(session,0u,&f->repaired);
+        if(recovered==IFS_FS_OK)rc=0;
+        else fprintf(stderr,"%s: fresh-session recovery returned %d\n",id,recovered);
+    }
 done:
     recovery_boundary=UINT_MAX;
     if(plan)defrag->release_plan(session,plan);
@@ -1384,6 +1393,8 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
         }
         if(ok && qualify_corpus(spec,path,failure,sizeof(failure))!=0)ok=0;
         if(ok) {
+            /* The successful corpus message is not evidence of a crash or replay. */
+            (void)snprintf(failure,sizeof(failure),"could not start interruption test");
             RecoveryFixture f={.spec=spec,.path=path,.boundary=boundary,.policy=policy};
             fflush(NULL);
             uint64_t started_ms=0u;
@@ -1396,14 +1407,22 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
             else {
                 (void)setpgid(pid,pid);
                 int status=0;
-                if(wait_child_until(pid,&status,started_ms)!=0 ||
-                   !WIFEXITED(status) || WEXITSTATUS(status)!=86)
+                if(wait_child_until(pid,&status,started_ms)!=0){
+                    (void)snprintf(failure,sizeof(failure),"interruption child wait failed or timed out");
                     ok=0;
+                }else if(!WIFEXITED(status) || WEXITSTATUS(status)!=86){
+                    (void)snprintf(failure,sizeof(failure),"expected barrier not reached (%s %d)",
+                        WIFSIGNALED(status)?"signal":"exit",
+                        WIFSIGNALED(status)?WTERMSIG(status):WIFEXITED(status)?WEXITSTATUS(status):-1);
+                    ok=0;
+                }
             }
             if(ok) {
                 f.boundary=0u;
-                if(recovery_fixture_invoke(&f)!=0 ||
-                   ldtm_raw_fixture(spec,path,false,failure,sizeof(failure))!=0)ok=0;
+                if(recovery_fixture_invoke(&f)!=0) {
+                    (void)snprintf(failure,sizeof(failure),"fresh mount, recovery or sync failed");
+                    ok=0;
+                }else if(ldtm_raw_fixture(spec,path,false,failure,sizeof(failure))!=0)ok=0;
                 else {
                     if(f.repaired)++proven_replay;
                     printf("%s: crash after durable barrier %u; recovered %llu; all payloads verified\n",
@@ -1411,8 +1430,14 @@ static int preflight_recovery(const LdtmFilesystemSpec *spec,
                 }
             }
         }
-        if(fd>=0 && unlink(path)!=0)ok=0;
-        if(rmdir(dir)!=0)ok=0;
+        if(fd>=0 && unlink(path)!=0 && ok){
+            (void)snprintf(failure,sizeof(failure),"test image cleanup failed");
+            ok=0;
+        }
+        if(rmdir(dir)!=0 && ok){
+            (void)snprintf(failure,sizeof(failure),"test directory cleanup failed");
+            ok=0;
+        }
         if(!ok) {
             (void)snprintf(detail,capacity,
                 "%s: durable recovery qualification failed for policy %u at barrier %u: %s",
