@@ -10,6 +10,6 @@ jobs:
   swap:
     uses: ./.github/workflows/common-v2-integration.yml
     with:
-      repository: Infiltrator-Projects/Filesystem-Swap
+      repository: Infiltrator-Projects/Filesystem-Swap1
       format_id: swap
       module_file: SWAP.so

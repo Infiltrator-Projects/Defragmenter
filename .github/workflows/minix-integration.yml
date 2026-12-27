@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Manual focused Common V2 qualification. The automatic 23-provider matrix
+# Manual focused Common V2 qualification. The automatic 44-provider matrix
 # covers all these formats on every main push; no retired ABI is supported.
-name: Verify independent MINIX Common V2
+name: Verify independent MINIX3 Common V2
 on:
   workflow_dispatch:
 permissions:
@@ -10,6 +10,6 @@ jobs:
   minix:
     uses: ./.github/workflows/common-v2-integration.yml
     with:
-      repository: Infiltrator-Projects/Filesystem-Minix
-      format_id: minix
-      module_file: MINIX.so
+      repository: Infiltrator-Projects/Filesystem-Minix3
+      format_id: minix3
+      module_file: MINIX3.so

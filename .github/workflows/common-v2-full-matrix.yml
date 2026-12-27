@@ -52,9 +52,9 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-HFSPlus
             format_id: hfsplus
             module_file: HFSPLUS.so
-          - repository: Infiltrator-Projects/Filesystem-Minix
-            format_id: minix
-            module_file: MINIX.so
+          - repository: Infiltrator-Projects/Filesystem-Minix3
+            format_id: minix3
+            module_file: MINIX3.so
           - repository: Infiltrator-Projects/Filesystem-NTFS
             format_id: ntfs
             module_file: NTFS.so
@@ -70,7 +70,7 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-SFS2
             format_id: sfs2
             module_file: SFS2.so
-          - repository: Infiltrator-Projects/Filesystem-Swap
+          - repository: Infiltrator-Projects/Filesystem-Swap1
             format_id: swap
             module_file: SWAP.so
           - repository: Infiltrator-Projects/Filesystem-UFS1
@@ -79,7 +79,7 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-UFS2
             format_id: ufs2
             module_file: UFS2.so
-          - repository: Infiltrator-Projects/Filesystem-XFS
+          - repository: Infiltrator-Projects/Filesystem-XFS5
             format_id: xfs
             module_file: XFS.so
           - repository: Infiltrator-Projects/Filesystem-ZFS
@@ -106,7 +106,7 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-F2FS
             format_id: f2fs
             module_file: auto
-          - repository: Infiltrator-Projects/Filesystem-Fosfat
+          - repository: Infiltrator-Projects/Filesystem-FOS
             format_id: fosfat
             module_file: auto
           - repository: Infiltrator-Projects/Filesystem-GFS2
@@ -136,7 +136,7 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-ReiserFS
             format_id: reiserfs
             module_file: auto
-          - repository: Infiltrator-Projects/Filesystem-SysV
+          - repository: Infiltrator-Projects/Filesystem-SysV-R4
             format_id: sysv
             module_file: auto
           - repository: Infiltrator-Projects/Filesystem-UDF

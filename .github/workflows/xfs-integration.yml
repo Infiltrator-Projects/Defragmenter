@@ -10,6 +10,6 @@ jobs:
   xfs:
     uses: ./.github/workflows/common-v2-integration.yml
     with:
-      repository: Infiltrator-Projects/Filesystem-XFS
+      repository: Infiltrator-Projects/Filesystem-XFS5
       format_id: xfs
       module_file: XFS.so
