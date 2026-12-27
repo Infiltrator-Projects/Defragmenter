@@ -78,6 +78,12 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-HFSPlus
             format_id: hfsplus
             module_file: HFSPLUS.so
+          - repository: Infiltrator-Projects/Filesystem-Minix1
+            format_id: minix1
+            module_file: MINIX1.so
+          - repository: Infiltrator-Projects/Filesystem-Minix2
+            format_id: minix2
+            module_file: MINIX2.so
           - repository: Infiltrator-Projects/Filesystem-Minix3
             format_id: minix3
             module_file: MINIX3.so
