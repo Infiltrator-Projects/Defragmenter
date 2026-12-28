@@ -58,7 +58,7 @@ cd defragger
 common=$PWD/shared/infiltratr-common
 if [[ $mode == sector ]]; then
   cc -O2 -std=c11 -Wall -Wextra -Werror -I"$common/include" tests/fs_file_lifecycle.c -ldl -o "$work/check"
-  for size in 512 4096; do
+  for size in 512 512e 4096; do
     echo "Host sector $size"
     "$work/check" "$so" "$id" "$size"
   done

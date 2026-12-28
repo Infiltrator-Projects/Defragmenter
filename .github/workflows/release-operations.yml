@@ -29,12 +29,12 @@ jobs:
           awk '/- repository: Infiltrator-Projects\/Filesystem-/ {split($3,a,"/");repo=a[2]}
                /format_id: / && repo {print repo,$2;repo=""}' .github/workflows/fragmented-media-qualification.yml | sort > "$RUNNER_TEMP/matrix"
           awk '{print $1,$2}' "$pins" | sort | diff -u "$RUNNER_TEMP/matrix" -
-      - name: Verify the ELF and both sector sizes for every release
+      - name: Verify every released module on 512n, 512e and 4Kn media
         shell: bash
         run: |
           set -euo pipefail
           pins=defragger/tests/qualified-releases.tsv
-          printf '| Repository | Release | SHA-256 | 512 and 4096 bytes |\n|---|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '| Repository | Release | SHA-256 | 512n, 512e and 4Kn |\n|---|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
           failed=0
           while read -r repo id tag digest asset source binary; do
             echo "::group::$repo $tag"

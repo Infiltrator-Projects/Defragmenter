@@ -91,7 +91,8 @@ static int names(const IfsFsCoreOpsV2 *c,void *volume,const char *path,int expec
 static int exercise(char **argv,uint32_t selector)
 {
     const uint32_t sector=(uint32_t)strtoul(argv[3],NULL,10);
-    if(sector!=512 && sector!=4096)return 2;
+    const uint32_t physical=!strcmp(argv[3],"512e")?4096u:sector;
+    if(strcmp(argv[3],"512")&&strcmp(argv[3],"512e")&&strcmp(argv[3],"4096"))return 2;
     void *so=dlopen(argv[1],RTLD_LOCAL|RTLD_NOW);
     if(!so){fprintf(stderr,"%s\n",dlerror());return 2;}
     void *sym=dlsym(so,IFS_FS_COMMON_EXPORT_V2);
@@ -218,7 +219,7 @@ static int exercise(char **argv,uint32_t selector)
        ftruncate(d.fd,(off_t)d.bytes))return 2;
     IfsFsHostRuntimeV2 h={.abi_version=2,.structure_bytes=sizeof h,
         .capabilities=IFS_FS_HOST_READ_ONLY|IFS_FS_HOST_CLOCK,.context=&d,
-        .volume_bytes=d.bytes,.logical_sector_bytes=sector,.physical_sector_bytes=sector,
+        .volume_bytes=d.bytes,.logical_sector_bytes=sector,.physical_sector_bytes=physical,
         .maximum_transfer_bytes=1048576,.read_at=read_at,.allocate=allocate,.release=release,
         .monotonic_ns=mono,.realtime_ns=real,.random_bytes=entropy};
     if(!ifs_fs_host_v2_valid(&h))return 2;
@@ -360,9 +361,19 @@ static int exercise(char **argv,uint32_t selector)
     const int nested=ofs_mode||!strcmp(api->format_id,"ffs")||
                      !strcmp(api->format_id,"pfs3")||!strcmp(api->format_id,"sfs")||
                      !strcmp(api->format_id,"sfs2");
+    const unsigned preceding=!strcmp(api->format_id,"pfs3")?8u:
+        (!strcmp(api->format_id,"sfs")||!strcmp(api->format_id,"sfs2"))?31u:0u;
     if(nested){
         TRY("mkdir-efi",c->create(vol,"/EFI",IFS_FS_ENTRY_DIRECTORY));
         TRY("mkdir-stage",c->create(vol,"/STAGE",IFS_FS_ENTRY_DIRECTORY));
+        /* Force a second directory block before appending the kernel.
+         * The entire directory will move to a new parent before remount. */
+        char pad[115]="/STAGE/";
+        memset(pad+7,'X',107);pad[114]=0;
+        for(unsigned j=0;j<preceding;j++){
+            pad[7]=(char)('A'+j/26);pad[8]=(char)('A'+j%26);
+            TRY("directory-growth",c->create(vol,pad,IFS_FS_ENTRY_FILE));
+        }
         TRY("create-kernel",c->create(vol,"/stage/kernel.efi",IFS_FS_ENTRY_FILE));
         TRY("write-kernel",c->write(vol,"/STAGE/KERNEL.EFI",0,data,sizeof data));
         TRY("move-tree",c->rename(vol,"/STAGE","/EFI/Boot"));
@@ -390,6 +401,12 @@ static int exercise(char **argv,uint32_t selector)
     if(nested){
         TRY("list-boot",c->directory_entry(vol,"/efi",0,&e));
         if(e.type!=IFS_FS_ENTRY_DIRECTORY||strcmp(name,"Boot"))return 1;
+        if(preceding){
+            TRY("list-tail",c->directory_entry(vol,"/EFI/Boot",preceding,&e));
+            if(e.type!=IFS_FS_ENTRY_FILE||strcmp(name,"kernel.efi"))return 1;
+            if(c->directory_entry(vol,"/efi/boot",preceding+1,&e)!=IFS_FS_END)return 1;
+            printf("directory-prefix=%u ",preceding);
+        }
         TRY("kernel",c->read(vol,"/EFI/BOOT/KERNEL.EFI",0,got,sizeof got));
         TRY("kernel-bytes",memcmp(got,data,sizeof data));
         if(c->create(vol,"/EFI/boot/blocked",IFS_FS_ENTRY_FILE)!=IFS_FS_ACCESS)return 1;
