@@ -97,6 +97,18 @@ The distribution kernel was `6.8.0-163-generic`. The [project source](https://gi
 
 The first distribution-kernel NTFS test stalled. With aligned pool buffers the distribution kernel passed but the [small NTFS test stalled](https://github.com/Infiltrator-Projects/Boot/actions/runs/52245764145/job/161565348315). The revised storage backend gives provider buffers separate EFI pages with boundary checks. [Three fresh NTFS guests](https://github.com/Infiltrator-Projects/Boot/actions/runs/52246449188) each completed both payload sizes before the full rerun. These results do not establish the exact cause of the prior firmware pool failure.
 
+## Published BOOT package
+
+[BOOT v0.1.706](https://github.com/Infiltrator-Projects/Boot/releases/tag/v0.1.706) was published from [be3450c](https://github.com/Infiltrator-Projects/Boot/commit/be3450cc631286f1538ef3f379862ef796921cef). Both release assets matched their published digests and the release checksum file. The native installer contained the expected source commit. Neither installer was executed on a host machine.
+
+The [eight additional guest checks](https://github.com/Infiltrator-Projects/Boot/actions/runs/52248209596) extracted the prebuilt EFI executable from the Debian package, verified its identity, signed it for the disposable guest and booted NTFS and EXT4 with both the small signed kernel and the distribution kernel. Each combination passed on both sector sizes. The checks verified the original contents of the target partition after boot. They are separate from the 222 combinations in the source-build matrix.
+
+| Artifact | SHA-256 |
+|---|---|
+| boot-0.1.706-native-installer.run | `fdf06cc6b902040ccf2393c01c07b588f452d9f57d42f60bd2026f2dbf9e707e` |
+| infiltrator-boot_0.1.706_amd64.deb | `b6b87f1b0337e1f72409abff02bb7d1e5a2de37d1306c2cd6d5aeeccfb3199a9` |
+| boot_x64.efi before test signing | `7316081c22d646b78f5a785b261ff2643e176c62cac7b2d6f9901767befaad43` |
+
 ## Remaining compatibility work
 
 The evidence covers the selected writable layouts. It does not qualify arbitrary existing volumes for writes. Original operating systems, historical revisions, feature combinations, native recovery tools and two-way modification of each other's media have not been tested across all 46 providers. Concrete limits remain, including the APFS writer's 128 MiB to 2 GiB range, QNX6's 31 regular root entries, the single-slot OCFS2 layout and the single-leaf ZFS writer. An unsupported image must never be treated as a verified writable profile.
