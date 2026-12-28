@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Verify 46 standalone filesystem packages and 92 sector tests
+name: Verify 46 release packages, sector tests and native relocation
 on:
   push:
     branches: [qualification/comprehensive-v2]
@@ -46,4 +46,32 @@ jobs:
             echo "::endgroup::"
             printf '| [%s](https://github.com/Infiltrator-Projects/%s/commit/%s) | [%s](https://github.com/Infiltrator-Projects/%s/releases/tag/%s) | `%s` | %s |\n' "$repo" "$repo" "$source" "$tag" "$repo" "$tag" "$digest" "$result" >> "$GITHUB_STEP_SUMMARY"
           done < "$pins"
+          exit "$failed"
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ["qnx6","apfs jfs ufs2 fat12 adfs","ocfs2 ufs1 ntfs minix1 fat16","f2fs gfs2 fat32 minix2 efs","nilfs2 ext2 ext3 ext4 minix3","bcachefs bfs befs btrfs cpm","ffs fosfat hfs hfsplus hpfs","ofs omfs pfs3 qnx4 reiserfs","sfs sfs2 swap sysv udf","vmfs vmfs6 xfs zfs exfat"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Check the module, payloads, relocation policies and crash recovery
+        env:
+          IDS: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          export TMPDIR="$RUNNER_TEMP"
+          failed=0
+          for id in $IDS; do
+            echo "::group::$id"
+            if ! bash defragger/tests/qualify_release.sh media "$id" </dev/null; then
+              echo "::error::Media operations failed on $id"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
           exit "$failed"
