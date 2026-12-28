@@ -131,10 +131,40 @@ static int exercise(char **argv,uint32_t selector)
         if(!can_format)return 1;
         if(sysv){
             if(selector>32)return 2;
-            p.format_variant=selector;
-            p.probe_variant=sysv_probes[selector];
+            static const uint32_t block_bytes[32]={
+                1024,1024,1024,1024,512,512,512,512,2048,2048,2048,2048,512,512,512,1024,
+                1024,1024,512,512,512,512,512,512,1024,2048,2048,1024,1024,512,1024,2048
+            };
+            const IfsFsFormatChoicesOpsV2 *ops=ifs_fs_format_choices_v2(api);
+            IfsFsFormatChoiceV2 choice={.structure_bytes=sizeof choice};
+            if(!ops)return 1;
+            TRY("sysv-choice",ops->get_choice(selector-1u,&choice));
+            if(!ifs_fs_format_choice_v2_valid(&choice) ||
+               choice.profile.format_variant!=selector ||
+               choice.profile.exact_block_bytes!=block_bytes[selector-1u] ||
+               choice.profile.probe_variant!=sysv_probes[selector] ||
+               choice.alternate_probe_variant!=sysv_probes[selector])return 1;
+            p=choice.profile;
+            if(selector==32 && ops->get_choice(32,&choice)!=IFS_FS_END)return 1;
             p.flags &= ~IFS_FS_FORMAT_ACCEPTS_LABEL;
             d.bytes=UINT64_C(1024)*1024;
+        }else if(!strcmp(api->format_id,"ofs") || !strcmp(api->format_id,"ffs") ||
+                 !strcmp(api->format_id,"pfs3") || !strcmp(api->format_id,"vmfs")){
+            const int pfs=!strcmp(api->format_id,"pfs3");
+            const int vmfs=!strcmp(api->format_id,"vmfs");
+            const unsigned count=(pfs||vmfs)?2u:4u;
+            const unsigned expected=vmfs?5u:pfs?selector+1u:
+                2u*selector+(!strcmp(api->format_id,"ffs")?1u:0u);
+            const IfsFsFormatChoicesOpsV2 *ops=ifs_fs_format_choices_v2(api);
+            IfsFsFormatChoiceV2 choice={.structure_bytes=sizeof choice};
+            if(!ops || selector>=count)return 1;
+            TRY("format-choice",ops->get_choice(selector,&choice));
+            if(!ifs_fs_format_choice_v2_valid(&choice) ||
+                choice.profile.format_variant!=expected ||
+                choice.profile.probe_variant!=expected)return 1;
+            p=choice.profile;
+            d.bytes=p.recommended_bytes;
+            if(selector+1u==count && ops->get_choice(count,&choice)!=IFS_FS_END)return 1;
         }else if(swap){
             const IfsFsFormatChoicesOpsV2 *ops=ifs_fs_format_choices_v2(api);
             IfsFsFormatChoiceV2 choice={.structure_bytes=sizeof choice};
@@ -268,6 +298,10 @@ int main(int argc,char **argv)
     if(argc!=4)return 2;
     setvbuf(stdout,NULL,_IONBF,0);
     const unsigned choices=!strcmp(argv[2],"sysv")?32u:
+                           !strcmp(argv[2],"ofs")?3u:
+                           !strcmp(argv[2],"ffs")?3u:
+                           !strcmp(argv[2],"pfs3")?1u:
+                           !strcmp(argv[2],"vmfs")?1u:
                            !strcmp(argv[2],"swap0")?15u:
                            !strcmp(argv[2],"swap")?10u:0u;
     for(unsigned i=0;i<=choices;++i){
