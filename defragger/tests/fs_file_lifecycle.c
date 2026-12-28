@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/random.h>
 #include <time.h>
 #include <unistd.h>
@@ -65,6 +66,27 @@ static uint64_t real(void *ctx){(void)ctx;return now(CLOCK_REALTIME);}
 #define TRY(name,op) do { int rc_=(op); \
     if(rc_ || d.violation){printf("FAILED:%s:%d:%d\n",name,rc_,d.violation);return 1;} \
     printf("%s ",name); } while(0)
+static int names(const IfsFsCoreOpsV2 *c,void *volume,const char *path,int expect_file)
+{
+    unsigned files=0,neighbours=0;
+    for(uint32_t i=0;i<65536u;i++){
+        char buf[1024];memset(buf,255,sizeof buf);
+        IfsFsEntryV2 e={.structure_bytes=sizeof e,.name=buf,.name_capacity=sizeof buf};
+        int rc=c->directory_entry(volume,path,i,&e);
+        if(rc==IFS_FS_END)return neighbours==1&&files==(unsigned)expect_file?0:1;
+        if(rc||!memchr(buf,0,sizeof buf))return 1;
+        if(!strcasecmp(buf,"TEST.BIN"))return 1;
+        if(!strcasecmp(buf,"PROOF.BIN")){
+            if(e.type!=IFS_FS_ENTRY_FILE||e.size_bytes!=16384)return 1;
+            files++;
+        }
+        if(!strcasecmp(buf,"KEEP.BIN")){
+            if(e.type!=IFS_FS_ENTRY_FILE)return 1;
+            neighbours++;
+        }
+    }
+    return 1;
+}
 int main(int argc,char **argv)
 {
     if(argc!=4)return 2;
@@ -166,6 +188,7 @@ int main(int argc,char **argv)
     memset(data+cut,0,sizeof data-cut);
     TRY("read",c->read(vol,b,0,got,sizeof got));
     TRY("compare",memcmp(data,got,sizeof data));
+    TRY("list-renamed",names(c,vol,cpm?"/03":"/",1));
     TRY("remove",c->remove(vol,b));
     if(c->stat(vol,b,&e)!=IFS_FS_NOT_FOUND){puts("removed file visible");return 1;}
     TRY("recreate",c->create(vol,b,IFS_FS_ENTRY_FILE));
@@ -180,6 +203,7 @@ int main(int argc,char **argv)
     const uint64_t count=d.writes;
     TRY("remount",c->mount(&h,&vol,&info));
     if(c->stat(vol,a,&e)!=IFS_FS_NOT_FOUND||c->stat(vol,b,&e)!=IFS_FS_NOT_FOUND)return 1;
+    TRY("list-deleted",names(c,vol,cpm?"/03":"/",0));
     TRY("sibling-read",c->read(vol,k,0,got,4));
     TRY("sibling-compare",memcmp("KEEP",got,4));
     if(!c->remove(vol,k)||!c->rename(vol,k,a)||!c->truncate(vol,k,0))return 1;
