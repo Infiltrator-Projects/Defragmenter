@@ -236,7 +236,7 @@ static const char *filesystem_family_class(const char *key)
     if (key == NULL) return "ldtm-fs-family-neutral";
     if (g_str_has_prefix(key, "fat") || strcmp(key, "exfat") == 0)
         return "ldtm-fs-family-cyan";
-    if (g_str_has_prefix(key, "ext") || strcmp(key, "xfs") == 0 || strcmp(key, "btrfs") == 0)
+    if (g_str_has_prefix(key, "ext") || strcmp(key, "xfs") == 0 || strcmp(key, "xfs4") == 0 || strcmp(key, "btrfs") == 0)
         return "ldtm-fs-family-green";
     if (strcmp(key, "ntfs") == 0 || strcmp(key, "apfs") == 0 || strcmp(key, "zfs") == 0)
         return "ldtm-fs-family-purple";

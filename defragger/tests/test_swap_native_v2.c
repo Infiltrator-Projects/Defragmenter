@@ -105,8 +105,8 @@ static int media_sha256(const char *path, unsigned char digest[32])
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s <native-fixture> <mapper>\n", argv[0]);
+    if (argc != 4 || (strcmp(argv[3], "swap") && strcmp(argv[3], "swap0"))) {
+        fprintf(stderr, "usage: %s <native-fixture> <mapper> <swap|swap0>\n", argv[0]);
         return 2;
     }
 
@@ -122,20 +122,21 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    const int legacy = !strcmp(argv[3], "swap0");
     char log[8192] = {0};
     unsigned char before[32] = {0}, after[32] = {0};
     int failed = 1;
-    char *create[] = {argv[1], "create", "swap", image, NULL};
-    char *verify[] = {argv[1], "verify", "swap", image, NULL};
-    char *map[] = {argv[2], image, "--fstype", "swap",
+    char *create[] = {argv[1], "create", argv[3], image, NULL};
+    char *verify[] = {argv[1], "verify", argv[3], image, NULL};
+    char *map[] = {argv[2], image, "--fstype", argv[3],
                    "--cells", "8", NULL};
 
     if (run(argv[1], create, log, sizeof(log)) != 0) {
-        fprintf(stderr, "independent SWAP.so format failed: %s\n", log);
+        fprintf(stderr, "independent Swap module format failed: %s\n", log);
         goto done;
     }
     if (run(argv[1], verify, log, sizeof(log)) != 0) {
-        fprintf(stderr, "independent SWAP.so probe failed: %s\n", log);
+        fprintf(stderr, "independent Swap module probe failed: %s\n", log);
         goto done;
     }
     if (media_sha256(image, before) != 0) {
@@ -143,15 +144,15 @@ int main(int argc, char **argv)
         goto done;
     }
     int result = run(argv[2], map, log, sizeof(log));
-    if (result != 0 || !strstr(log, "\"backend_id\":\"swap\"") ||
+    if (result != 0 || !strstr(log, legacy ? "\"backend_id\":\"swap0\"" : "\"backend_id\":\"swap\"") ||
         !strstr(log, "\"map_accuracy\":\"summary\"") ||
         !strstr(log, "\"cell_count\":8,") ||
         !strstr(log, "\"defrag_qualified\":false") ||
         !strstr(log, "\"growth_qualified\":false") ||
         !strstr(log, "\"fragmentation_available\":false") ||
         !strstr(log, "\"reserved_bytes\":4096,") ||
-        !strstr(log, "\"total_bytes\":2147483648,") ||
-        !strstr(log, "\"unknown_bytes\":2147479552,")) {
+        !strstr(log, legacy ? "\"total_bytes\":133169152," : "\"total_bytes\":2147483648,") ||
+        !strstr(log, legacy ? "\"unknown_bytes\":133165056," : "\"unknown_bytes\":2147479552,")) {
         fprintf(stderr, "SWAP summary invalid, exit %d: %s\n",result,log);
         goto done;
     }
@@ -161,7 +162,7 @@ int main(int argc, char **argv)
         goto done;
     }
     if (run(argv[1], verify, log, sizeof(log)) != 0) {
-        fprintf(stderr, "SWAP.so verification failed after mapping: %s\n", log);
+        fprintf(stderr, "Swap module verification failed after mapping: %s\n", log);
         goto done;
     }
     puts("SWAP V2: format/probe passed; header-only summary verified; media unchanged");

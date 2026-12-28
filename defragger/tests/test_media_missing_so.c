@@ -123,14 +123,15 @@ int main(int argc, char **argv)
     if (!ok) goto done;
     unsigned char before[32], after[32];
     const char *const formats[] = {"fat12", "fat16", "fat32", "exfat", "ntfs",
-        "ext2", "ext3", "ext4", "xfs", "btrfs", "ofs", "ffs", "sfs",
-        "pfs3", "hfs", "hfsplus", "minix1", "minix2", "minix3", "ufs2", "zfs", "apfs", "swap", "ufs1", "sfs2",
+        "ext2", "ext3", "ext4", "xfs", "xfs4", "btrfs", "ofs", "ffs", "sfs",
+        "pfs3", "hfs", "hfsplus", "minix1", "minix2", "minix3", "ufs2", "zfs", "apfs", "swap", "swap0", "ufs1", "sfs2",
         "adfs", "bcachefs", "befs", "bfs", "cpm", "efs", "f2fs", "fosfat", "gfs2", "hpfs", "jfs", "nilfs2", "ocfs2", "omfs", "qnx4", "qnx6", "reiserfs", "sysv", "udf", "vmfs", "vmfs6"};
     off_t previous = 0;
     for (size_t n = 0U; n < sizeof(formats) / sizeof(formats[0]); ++n) {
         const char *id = formats[n];
         const unsigned mib = !strcmp(id,"fat12") ? 255 : !strcmp(id,"minix1") ? 63 :
-                             !strcmp(id,"apfs") ? 256 : !strcmp(id,"bfs") ? 128 : 2048;
+                             !strcmp(id,"apfs") ? 256 : !strcmp(id,"bfs") ? 128 :
+                             !strcmp(id,"swap0") ? 127 : 2048;
         const off_t size = (off_t)(!strcmp(id,"cpm") ? 184320ULL : mib * 1024ULL * 1024ULL);
         if (size != previous) {
             previous = size;

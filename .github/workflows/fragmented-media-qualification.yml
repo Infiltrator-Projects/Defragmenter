@@ -27,8 +27,20 @@ jobs:
             | LC_ALL=C sort -u > qualified-profiles.txt
           test -s independent.txt
           test -s qualified-profiles.txt
-          LC_ALL=C comm -23 independent.txt qualified-profiles.txt > missing-profiles.txt
-          printf 'Independent repositories: %s; registered real-corpus profiles: %s\n' \
+          test "$(wc -l < qualified-profiles.txt)" = 48
+          # One SYSV module covers eight layouts. The seven documentation
+          # repositories are optional. Every actual module must still exist.
+          layouts=defragger/tests/sysv-layouts.tsv
+          awk -F '\t' 'NF != 3 || $2 != "sysv" || seen[$1]++ {exit 1}
+             {n=split($3,list,",");for(i=1;i<=n;i++)if(list[i]<1||list[i]>32||used[list[i]]++)exit 1}
+             END{if(NR!=8||length(used)!=32||!seen["Filesystem-SysV-R4"])exit 1}' "$layouts"
+          grep -Fxq Infiltrator-Projects/Filesystem-SysV-R4 qualified-profiles.txt
+          awk '{print "Infiltrator-Projects/" $1}' "$layouts" | cat qualified-profiles.txt - | LC_ALL=C sort -u > formats.txt
+          test "$(wc -l < formats.txt)" = 55
+          LC_ALL=C comm -23 qualified-profiles.txt independent.txt > missing-drivers.txt
+          if [ -s missing-drivers.txt ]; then cat missing-drivers.txt >&2; exit 1; fi
+          LC_ALL=C comm -23 independent.txt formats.txt > missing-profiles.txt
+          printf 'Filesystem repositories: %s; driver profiles: %s; disk formats: 55\n' \
             "$(wc -l < independent.txt)" "$(wc -l < qualified-profiles.txt)"
           if [ -s missing-profiles.txt ]; then
             echo 'Unregistered independent providers (no complete pass):' >&2
@@ -99,6 +111,9 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-SFS
             format_id: sfs
             module_file: SFS.so
+          - repository: Infiltrator-Projects/Filesystem-Swap0
+            format_id: swap0
+            module_file: SWAP0.so
           - repository: Infiltrator-Projects/Filesystem-Swap1
             format_id: swap
             module_file: SWAP.so
@@ -111,6 +126,9 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-UFS2
             format_id: ufs2
             module_file: UFS2.so
+          - repository: Infiltrator-Projects/Filesystem-XFS4
+            format_id: xfs4
+            module_file: XFS4.so
           - repository: Infiltrator-Projects/Filesystem-XFS5
             format_id: xfs
             module_file: XFS.so
@@ -236,11 +254,11 @@ jobs:
           "$fixture" preflight-corpus "$FORMAT"
           "$fixture" qualify-create "$FORMAT" "$work/media.img"
           "$fixture" verify "$FORMAT" "$work/media.img"
-          if [ "$FORMAT" != swap ]; then
+          if [[ "$FORMAT" != swap && "$FORMAT" != swap0 ]]; then
             "$fixture" verify-corruption "$FORMAT" "$work/media.img"
           fi
           echo "REAL_COMMON_V2_TEST_MEDIA_PASS $FORMAT"
-          if [ "$FORMAT" != swap ]; then
+          if [[ "$FORMAT" != swap && "$FORMAT" != swap0 ]]; then
             "$fixture" qualify-defrag "$FORMAT" "$work/media.img"
             "$fixture" qualify-create "$FORMAT" "$work/growth.img"
             "$fixture" qualify-growth "$FORMAT" "$work/growth.img"

@@ -52,7 +52,7 @@ def _installed() -> dict[str, dict]:
     # All independent providers, including VMFS6, ship a module.
     fixture = _read(ROOT / "tests" / "test_media_catalogue_fixture.c")
     wanted = set(re.findall(r'\{"([a-z0-9]+)", "LD_', fixture))
-    assert len(wanted) == 46
+    assert len(wanted) == 48
     assert wanted <= set(result), sorted(wanted - set(result))
     return result
 

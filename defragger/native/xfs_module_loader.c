@@ -5,6 +5,6 @@
 #include "common_v2_worker.h"
 int main(int argc,char **argv)
 {
-    static const char *const formats[]={"xfs"};
-    return ifs_v2_worker_dispatch(argc,argv,formats,1u);
+    static const char *const formats[]={"xfs4","xfs"};
+    return ifs_v2_worker_dispatch(argc,argv,formats,sizeof(formats)/sizeof(formats[0]));
 }

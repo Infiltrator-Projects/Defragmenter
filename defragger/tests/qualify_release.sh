@@ -67,7 +67,7 @@ cc -O2 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DIFS_MODULE_TESTING \
   -o "$work/media" -lpthread -lcrypto -ldl -lm
 for op in preflight preflight-corpus; do "$work/media" "$op" "$id"; done
 for op in qualify-create verify; do "$work/media" "$op" "$id" "$work/corpus.img"; done
-if [[ $id != swap ]]; then
+if [[ $id != swap && $id != swap0 ]]; then
   for op in verify-corruption qualify-defrag; do "$work/media" "$op" "$id" "$work/corpus.img"; done
   for op in qualify-create qualify-growth; do "$work/media" "$op" "$id" "$work/growth.img"; done
   for op in preflight-mutations qualify-recovery; do "$work/media" "$op" "$id"; done

@@ -6,6 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _FILE_OFFSET_BITS 64
 #include <infiltratr/filesystem_module_v2.h>
+#include <infiltratr/filesystem_format_choices_v2.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <inttypes.h>
@@ -87,10 +88,8 @@ static int names(const IfsFsCoreOpsV2 *c,void *volume,const char *path,int expec
     }
     return 1;
 }
-int main(int argc,char **argv)
+static int exercise(char **argv,uint32_t selector)
 {
-    if(argc!=4)return 2;
-    setvbuf(stdout,NULL,_IONBF,0);
     const uint32_t sector=(uint32_t)strtoul(argv[3],NULL,10);
     if(sector!=512 && sector!=4096)return 2;
     void *so=dlopen(argv[1],RTLD_LOCAL|RTLD_NOW);
@@ -118,6 +117,40 @@ int main(int argc,char **argv)
         d.bytes=p.recommended_bytes;
         if(d.bytes>UINT64_C(2147483648))d.bytes=p.minimum_bytes;
     }
+    /* Selector 0 always tests the published default on the advertised size.
+     * Some native formats have multiple inputs for one probe identity. */
+    static const uint32_t sysv_probes[33]={
+        0,1,2,3,4,1,2,3,4,1,2,3,4,5,6,7,8,9,10,16,17,18,19,
+        10,11,11,10,11,12,14,20,20,20
+    };
+    const int sysv=!strcmp(api->format_id,"sysv");
+    const int swap0=!strcmp(api->format_id,"swap0");
+    const int swap=swap0||!strcmp(api->format_id,"swap");
+    uint32_t alternate=0;
+    if(selector){
+        if(!can_format)return 1;
+        if(sysv){
+            if(selector>32)return 2;
+            p.format_variant=selector;
+            p.probe_variant=sysv_probes[selector];
+            p.flags &= ~IFS_FS_FORMAT_ACCEPTS_LABEL;
+            d.bytes=UINT64_C(1024)*1024;
+        }else if(swap){
+            const IfsFsFormatChoicesOpsV2 *ops=ifs_fs_format_choices_v2(api);
+            IfsFsFormatChoiceV2 choice={.structure_bytes=sizeof choice};
+            if(!ops)return 1;
+            TRY("swap-choice",ops->get_choice(selector-1,&choice));
+            if(!ifs_fs_format_choice_v2_valid(&choice))return 1;
+            p=choice.profile;
+            alternate=choice.alternate_probe_variant;
+            d.bytes=16ull*p.exact_block_bytes;
+            if(selector==(swap0?15u:10u)){
+                choice.structure_bytes=sizeof choice;
+                if(ops->get_choice(selector,&choice)!=IFS_FS_END)return 1;
+            }
+        }else return 2;
+        printf("format=%" PRIu32 " ",p.format_variant);
+    }
     if(!d.bytes || d.bytes>UINT64_C(8589934592) || d.bytes%sector ||
        ftruncate(d.fd,(off_t)d.bytes))return 2;
     IfsFsHostRuntimeV2 h={.abi_version=2,.structure_bytes=sizeof h,
@@ -135,12 +168,24 @@ int main(int argc,char **argv)
     if(!can_format){puts("NO_DEFAULT_FORMAT");return 3;}
     h.write_at=write_at;h.flush=flush;
     h.capabilities=IFS_FS_HOST_CLOCK|IFS_FS_HOST_EXCLUSIVE|IFS_FS_HOST_DURABLE;
+    if(sysv){
+        const char *opt=selector==19?"pdp-s5-stateless":selector==21?"xenix-v7-le":
+                        selector==22?"xenix-v7-be":NULL;
+        if(opt){
+            h.options_format_id="sysv";
+            h.options_data=opt;
+            h.options_bytes=(uint32_t)strlen(opt);
+        }
+    }
     TRY("format",v->format(&h,p.format_variant,
                            (p.flags&IFS_FS_FORMAT_ACCEPTS_LABEL)?"QA":NULL,0));
     if(!d.writes)return 1;
     TRY("probe",c->probe(&h,&variant));
-    if(variant!=p.probe_variant)return 1;
-    if(!strcmp(api->format_id,"swap")){
+    if(variant!=p.probe_variant && (!alternate || variant!=alternate)){
+        printf("unexpected probe %" PRIu32 ", expected %" PRIu32 "\n",variant,p.probe_variant);
+        return 1;
+    }
+    if(swap){
         if(c->mount||c->header.capabilities!=IFS_FS_CORE_PROBE||p.layout!=IFS_FS_LAYOUT_NO_NAMESPACE)return 1;
         puts("swap signature PASS");fclose(tmp);return dlclose(so)!=0;
     }
@@ -216,4 +261,22 @@ int main(int argc,char **argv)
     if(count!=d.writes||dlclose(so))return 1;
     printf("reads=%" PRIu64 " writes=%" PRIu64 " PASS\n",d.reads,d.writes);
     fclose(tmp);return 0;
+}
+
+int main(int argc,char **argv)
+{
+    if(argc!=4)return 2;
+    setvbuf(stdout,NULL,_IONBF,0);
+    const unsigned choices=!strcmp(argv[2],"sysv")?32u:
+                           !strcmp(argv[2],"swap0")?15u:
+                           !strcmp(argv[2],"swap")?10u:0u;
+    for(unsigned i=0;i<=choices;++i){
+        int rc=exercise(argv,i);
+        if(rc){
+            fprintf(stderr,"%s sector=%s selector=%u failed (%d)\n",argv[2],argv[3],i,rc);
+            return rc;
+        }
+    }
+    printf("%s sector=%s default and %u additional selectors PASS\n",argv[2],argv[3],choices);
+    return 0;
 }

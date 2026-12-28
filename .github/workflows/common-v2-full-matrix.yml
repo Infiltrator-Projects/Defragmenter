@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # V2-only installed consumer matrix; real-media tests remain in each FS repo.
-name: Verify all 46 independent filesystem Common V2 APIs
+name: Verify all 48 independent filesystem Common V2 APIs
 on:
   push:
     branches: [main]
@@ -76,6 +76,9 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-SFS2
             format_id: sfs2
             module_file: SFS2.so
+          - repository: Infiltrator-Projects/Filesystem-Swap0
+            format_id: swap0
+            module_file: SWAP0.so
           - repository: Infiltrator-Projects/Filesystem-Swap1
             format_id: swap
             module_file: SWAP.so
@@ -85,6 +88,9 @@ jobs:
           - repository: Infiltrator-Projects/Filesystem-UFS2
             format_id: ufs2
             module_file: UFS2.so
+          - repository: Infiltrator-Projects/Filesystem-XFS4
+            format_id: xfs4
+            module_file: XFS4.so
           - repository: Infiltrator-Projects/Filesystem-XFS5
             format_id: xfs
             module_file: XFS.so

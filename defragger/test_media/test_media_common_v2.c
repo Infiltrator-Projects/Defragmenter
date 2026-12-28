@@ -711,7 +711,7 @@ static int execute(const IfsDefragHostV2 *host,void *symbol,void *opaque)
     if(!profile_geometry_valid(m,&info))goto done;
     const uint32_t transfer=(!strcmp(id,"exfat") || !strcmp(id,"fat12") ||
         !strcmp(id,"fat16") || !strcmp(id,"fat32") || !strcmp(id,"sysv"))?4u*1024u*1024u:
-        (!strcmp(id,"btrfs") || !strcmp(id,"ext4") || !strcmp(id,"xfs"))?1024u*1024u:65536u;
+        (!strcmp(id,"btrfs") || !strcmp(id,"ext4") || !strcmp(id,"xfs") || !strcmp(id,"xfs4"))?1024u*1024u:65536u;
     actual=malloc(transfer);expected=malloc(transfer);
     if(!actual || !expected){stage="payload buffer allocation";goto done;}
     char path[32],entry_name[768];

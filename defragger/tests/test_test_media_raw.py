@@ -83,7 +83,7 @@ def qualify(fs: str, parent: Path) -> None:
         # schema or an exact map fabricated from an incomplete catalogue.
         run(FIXTURE, "qualify-create", fs, image, timeout=900)
         run(FIXTURE, "verify", fs, image, timeout=900)
-        if fs in ("swap", "zfs"):
+        if fs in ("swap", "swap0", "zfs"):
             # These have no corpus file. Destroy both ends of our own
             # disposable image, including redundant labels. Verify refusal,
             # restore every byte, and prove that identification returns.

@@ -89,7 +89,7 @@ if(BUILD_TESTING)
     # qualification instead of timing out one serial multi-filesystem command.
     # Start the longer EXT family early; no format, payload or assertion is skipped.
     set(LDTM_NATIVE_FIXTURE_FORMATS
-        ext2 ext3 ext4 xfs btrfs ntfs
+        ext2 ext3 ext4 xfs xfs4 btrfs ntfs
         fat12 fat16 fat32 exfat hfs hfsplus minix3 ufs1 ufs2 zfs)
     foreach(ldtm_fs IN LISTS LDTM_NATIVE_FIXTURE_FORMATS)
         add_test(NAME "defragmenter-test-media-native-${ldtm_fs}"
@@ -114,12 +114,14 @@ if(BUILD_TESTING)
     add_executable(defragmenter-swap-native-v2-test tests/test_swap_native_v2.c)
     target_compile_options(defragmenter-swap-native-v2-test PRIVATE ${LD_WARNING_FLAGS})
     target_link_libraries(defragmenter-swap-native-v2-test PRIVATE OpenSSL::Crypto)
-    add_test(NAME defragmenter-test-media-native-swap
-        COMMAND "$<TARGET_FILE:defragmenter-swap-native-v2-test>"
-            "$<TARGET_FILE:defragmenter-test-media-raw-test>"
-            "$<TARGET_FILE:defragmenter-mapper-v2-test>")
-    set_tests_properties(defragmenter-test-media-native-swap PROPERTIES TIMEOUT 240
-        ENVIRONMENT "IFS_TEST_MODULE_PARENT=${OFS_DEFRAG_TEST_MODULE_PARENT}")
+    foreach(swap_id IN ITEMS swap swap0)
+        add_test(NAME defragmenter-test-media-native-${swap_id}
+            COMMAND "$<TARGET_FILE:defragmenter-swap-native-v2-test>"
+                "$<TARGET_FILE:defragmenter-test-media-raw-test>"
+                "$<TARGET_FILE:defragmenter-mapper-v2-test>" "${swap_id}")
+        set_tests_properties(defragmenter-test-media-native-${swap_id} PROPERTIES TIMEOUT 240
+            ENVIRONMENT "IFS_TEST_MODULE_PARENT=${OFS_DEFRAG_TEST_MODULE_PARENT}")
+    endforeach()
     add_executable(defragmenter-test-media-gui-test
         tests/test_test_media_gui.c tests/test_media_catalogue_fixture.c test_media/test_media_theme.c)
     target_include_directories(defragmenter-test-media-gui-test PRIVATE

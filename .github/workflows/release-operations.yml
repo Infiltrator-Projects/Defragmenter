@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Verify 46 release packages, sector tests and native relocation
+name: Verify 48 release packages, sector tests and native relocation
 on:
   push:
-    branches: [qualification/comprehensive-v2]
+    branches: [main]
     paths:
+      - defragger/tests/sysv-layouts.tsv
       - defragger/tests/fs_file_lifecycle.c
       - defragger/tests/qualify_release.sh
       - defragger/tests/qualified-releases.tsv
@@ -24,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           pins=defragger/tests/qualified-releases.tsv
-          awk 'NF!=7 || repo[$1]++ || id[$2]++ {exit 1} END{if(NR!=46)exit 1}' "$pins"
+          awk 'NF!=7 || repo[$1]++ || id[$2]++ {exit 1} END{if(NR!=48)exit 1}' "$pins"
           awk '/- repository: Infiltrator-Projects\/Filesystem-/ {split($3,a,"/");repo=a[2]}
                /format_id: / && repo {print repo,$2;repo=""}' .github/workflows/fragmented-media-qualification.yml | sort > "$RUNNER_TEMP/matrix"
           awk '{print $1,$2}' "$pins" | sort | diff -u "$RUNNER_TEMP/matrix" -
@@ -53,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ["qnx6","apfs jfs ufs2 fat12 adfs","ocfs2 ufs1 ntfs minix1 fat16","f2fs gfs2 fat32 minix2 efs","nilfs2 ext2 ext3 ext4 minix3","bcachefs bfs befs btrfs cpm","ffs fosfat hfs hfsplus hpfs","ofs omfs pfs3 qnx4 reiserfs","sfs sfs2 swap sysv udf","vmfs vmfs6 xfs zfs exfat"]
+        group: ["qnx6","swap0 xfs4","apfs jfs ufs2 fat12 adfs","ocfs2 ufs1 ntfs minix1 fat16","f2fs gfs2 fat32 minix2 efs","nilfs2 ext2 ext3 ext4 minix3","bcachefs bfs befs btrfs cpm","ffs fosfat hfs hfsplus hpfs","ofs omfs pfs3 qnx4 reiserfs","sfs sfs2 swap sysv udf","vmfs vmfs6 xfs zfs exfat"]
     steps:
       - uses: actions/checkout@v4
         with:

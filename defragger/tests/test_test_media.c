@@ -90,9 +90,9 @@ int main(void) {
     size_t count = 0U;
     const char *cursor;
 
-    CHECK(ldtm_spec_count() == 46U);
-    CHECK(ldtm_allocated_capacity_bytes() == (UINT64_C(84670) * LDTM_MIB + 180U * 1024U));
-    CHECK(ldtm_required_capacity_bytes() == ((UINT64_C(84670) * LDTM_MIB + 180U * 1024U)) + LDTM_GIB);
+    CHECK(ldtm_spec_count() == 48U);
+    CHECK(ldtm_allocated_capacity_bytes() == (UINT64_C(86845) * LDTM_MIB + 180U * 1024U));
+    CHECK(ldtm_required_capacity_bytes() == ((UINT64_C(86845) * LDTM_MIB + 180U * 1024U)) + LDTM_GIB);
     CHECK(fat12 != NULL && fat16 != NULL && ofs != NULL && ffs != NULL && sfs != NULL && pfs3 != NULL);
     CHECK(xfs != NULL && btrfs != NULL && ufs != NULL && zfs != NULL && apfs != NULL);
 
@@ -213,12 +213,15 @@ int main(void) {
     CHECK(strstr(script, "name=\"LD_MINIX3\"") != NULL);
     CHECK(strstr(script, "name=\"LD_ZFS\"") != NULL);
     CHECK(strstr(script, "type=linux, name=\"LD_SWAP\"") != NULL);
+    CHECK(ldtm_find_spec("swap0") && ldtm_find_spec("swap0")->size_mib == 127U);
+    CHECK(ldtm_find_spec("swap0")->creator == LDTM_CREATOR_NO_NAMESPACE);
+    CHECK(strstr(script, "name=\"LD_SWAP0\"") != NULL);
     cursor = script;
     while ((cursor = strstr(cursor, "name=\"LD_")) != NULL) { ++count; cursor += 6; }
     CHECK(count == ldtm_spec_count());
     /* Every new profile appears exactly once and uses only the generic
      * Common V2 corpus path. */
-    const char *const added[] = {"adfs", "bcachefs", "befs", "bfs", "cpm", "efs", "f2fs", "fosfat", "gfs2", "hpfs", "jfs", "nilfs2", "ocfs2", "omfs", "qnx4", "qnx6", "reiserfs", "sysv", "udf", "vmfs", "vmfs6"};
+    const char *const added[] = {"adfs", "bcachefs", "befs", "bfs", "cpm", "efs", "f2fs", "fosfat", "gfs2", "hpfs", "jfs", "nilfs2", "ocfs2", "omfs", "qnx4", "qnx6", "reiserfs", "sysv", "udf", "vmfs", "vmfs6", "xfs4"};
     for (size_t i = 0U; i < sizeof(added)/sizeof(added[0]); ++i) {
         const LdtmFilesystemSpec *spec = ldtm_find_spec(added[i]);
         CHECK(spec && spec->creator == LDTM_CREATOR_GENERIC_V2);

@@ -36,8 +36,9 @@ assert set(engine) == set(installed)
 for item in manifest:
     if installed[item["id"]]["capabilities"] & 1:
         assert item["capabilities"] & 3 == 3
-assert engine["swap"]["operations"] == []
-assert not engine["swap"]["capabilities"] & ~3
+for swap_id in ("swap", "swap0"):
+    assert engine[swap_id]["operations"] == []
+    assert not engine[swap_id]["capabilities"] & ~3
 assert {"ext2", "ext3", "ext4", "minix3", "ufs1", "ufs2"} <= set(engine)
 
 equals_form = subprocess.run(
