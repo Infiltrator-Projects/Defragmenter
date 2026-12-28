@@ -60,14 +60,31 @@ jobs:
           gh release download -R "$FS_REPO" -p '*.deb' -D dist
           test "$(find dist -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
           dpkg-deb -x dist/*.deb pkg
-          if [ "$MODULE" = auto ]; then
-            mapfile -t modules < <(find pkg/System/Filesystems -maxdepth 1 -type f -name '*.so')
-            test "${#modules[@]}" -eq 1
-            MODULE=$(basename "${modules[0]}")
+          export LC_ALL=C
+          mapfile -d '' -t modules < <(find pkg/System/Filesystems -maxdepth 1 -type f -name '*.so' -print0)
+          test "${#modules[@]}" -eq 1
+          driver=${modules[0]}
+          if [ "$MODULE" != auto ]; then
+            test "$driver" = "pkg/System/Filesystems/$MODULE"
           fi
-          test -s "pkg/System/Filesystems/$MODULE"
-          nm -D --defined-only "pkg/System/Filesystems/$MODULE" |
-            grep -w infiltrator_filesystem_api_v2
+          MODULE=$(basename "$driver")
+          test -s "$driver"
+          # Check the exact released binary before loading it. Resolving an
+          # import from the hosted consumer can hide a broken Boot module.
+          nm -D --undefined-only "$driver" > imports
+          nm -D --defined-only "$driver" | awk '{print $NF}' > exports
+          readelf -dW "$driver" > dynamic
+          readelf -SW "$driver" > sections
+          readelf -rW "$driver" > relocations
+          if test -s imports || grep -E '\((NEEDED|SONAME)\)' dynamic ||
+             grep -F '.infiltrator_boot' sections ||
+             awk '$3 ~ /^R_X86_64_/ && $3 != "R_X86_64_RELATIVE" { print; bad=1 } END { exit !bad }' relocations; then
+            cat imports >&2
+            echo "::error::$FS_REPO does not ship a single standalone driver"
+            exit 1
+          fi
+          printf '%s\n' infiltrator_filesystem_api_v2 | diff -u - exports
+          sha256sum dist/*.deb "$driver"
           install -m 0644 "pkg/System/Filesystems/$MODULE" \
             "module-root/Filesystems/$MODULE"
           export IFS_TEST_MODULE_PARENT="$PWD/module-root"
