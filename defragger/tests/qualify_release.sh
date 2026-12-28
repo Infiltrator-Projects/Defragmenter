@@ -4,8 +4,8 @@
 set -euo pipefail
 export LC_ALL=C
 case "${1:-}" in
-  sector|media) mode=$1 ;;
-  *) echo "Usage: bash $0 {sector|media} FORMAT_ID" >&2; exit 2 ;;
+  sector|media|stage) mode=$1 ;;
+  *) echo "Usage: bash $0 {sector|media|stage} FORMAT_ID" >&2; exit 2 ;;
 esac
 test "$#" -eq 2
 pins=defragger/tests/qualified-releases.tsv
@@ -43,6 +43,17 @@ if grep -Eq '\((NEEDED|SONAME)\)' "$work/dynamic" || grep -Fq '.infiltrator_boot
 awk '/R_X86_64_/ && $3!="R_X86_64_RELATIVE"{print;exit 1}' "$work/relocations"
 echo "$binary  $so" | sha256sum -c -
 sha256sum "$so"
+if [[ $mode == stage ]]; then
+  # The real-corpus job must run the same binary that passed the sector
+  # checks, even if an upstream project publishes again during the matrix.
+  [[ ${FS_REPO:?} == "Infiltrator-Projects/$repo" ]]
+  name=$(basename "$so")
+  [[ $name =~ ^[A-Za-z0-9_+-]+\.so$ && ( ${MODULE:?} == auto || $MODULE == "$name" ) ]]
+  mkdir -m 700 pkg
+  install -D -m 0644 "$so" "pkg/System/Filesystems/$name"
+  echo "STAGED_PROVIDER $id $tag $source $binary"
+  exit 0
+fi
 cd defragger
 common=$PWD/shared/infiltratr-common
 if [[ $mode == sector ]]; then

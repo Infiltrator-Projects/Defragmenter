@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Infiltrator-Projects/Boot
-          ref: f6f992cebce2dd29bea4dc8eb02adbc8c247199d
+          ref: c6cb32a05b18610af43f84dd8d33e53874f2e360
           path: .boot-verify
           persist-credentials: false
       - name: Relocate 68 layouts on 512-byte sectors and 62 on 4 KiB sectors and verify through BOOT

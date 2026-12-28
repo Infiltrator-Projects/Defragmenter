@@ -219,21 +219,12 @@ jobs:
           cmake --build defragger/build-media --parallel 2
       - name: Install only the independently published provider on the disposable runner
         env:
-          GH_TOKEN: ${{ github.token }}
           FS_REPO: ${{ matrix.repository }}
+          FORMAT: ${{ matrix.format_id }}
           MODULE: ${{ matrix.module_file }}
         run: |
           set -euo pipefail
-          mkdir -p dist pkg
-          tag=$(gh release view -R "$FS_REPO" --json tagName --template '{{.tagName}}')
-          test -n "$tag"
-          gh release view "$tag" -R "$FS_REPO" --json tagName,publishedAt,url
-          gh release download "$tag" -R "$FS_REPO" -p '*.deb' -D dist
-          test "$(find dist -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
-          sha256sum dist/*.deb
-          dpkg-deb -x dist/*.deb pkg
-          # New independent packages may choose their own filename. Require
-          # exactly one filesystem SO; the host validates the actual format ID.
+          bash defragger/tests/qualify_release.sh stage "$FORMAT"
           if [ "$MODULE" = auto ]; then
             mapfile -t modules < <(find pkg/System/Filesystems -maxdepth 1 -type f -name '*.so')
             test "${#modules[@]}" -eq 1

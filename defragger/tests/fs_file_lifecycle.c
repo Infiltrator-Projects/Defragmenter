@@ -331,6 +331,29 @@ static int exercise(char **argv,uint32_t selector)
     TRY("stat-empty",c->stat(vol,b,&e));
     if(e.size_bytes)return 1;
     TRY("remove-again",c->remove(vol,b));
+    const int ofs_mode=!strcmp(api->format_id,"ofs");
+    const int nested=ofs_mode||!strcmp(api->format_id,"ffs")||
+                     !strcmp(api->format_id,"pfs3")||!strcmp(api->format_id,"sfs")||
+                     !strcmp(api->format_id,"sfs2");
+    if(nested){
+        TRY("mkdir-efi",c->create(vol,"/EFI",IFS_FS_ENTRY_DIRECTORY));
+        TRY("mkdir-stage",c->create(vol,"/STAGE",IFS_FS_ENTRY_DIRECTORY));
+        TRY("create-kernel",c->create(vol,"/stage/kernel.efi",IFS_FS_ENTRY_FILE));
+        TRY("write-kernel",c->write(vol,"/STAGE/KERNEL.EFI",0,data,sizeof data));
+        TRY("move-tree",c->rename(vol,"/STAGE","/EFI/Boot"));
+        if(c->stat(vol,"/STAGE",&e)!=IFS_FS_NOT_FOUND)return 1;
+        const uint64_t before=d.writes;
+        const int cycle=c->rename(vol,"/EFI","/efi/boot/cycle");
+        if(cycle!=(ofs_mode?IFS_FS_ACCESS:IFS_FS_INVALID)||before!=d.writes){
+            fprintf(stderr,"cycle refusal rc=%d writes=%" PRIu64 "\n",cycle,d.writes-before);
+            return 1;
+        }
+        const int nonempty=c->remove(vol,"/efi/boot");
+        if(nonempty!=(ofs_mode?IFS_FS_ACCESS:IFS_FS_BUSY)||before!=d.writes){
+            fprintf(stderr,"nonempty refusal rc=%d writes=%" PRIu64 "\n",nonempty,d.writes-before);
+            return 1;
+        }
+    }
     TRY("unmount",c->unmount(vol));vol=NULL;
     h.capabilities=IFS_FS_HOST_READ_ONLY|IFS_FS_HOST_EXCLUSIVE|IFS_FS_HOST_CLOCK;
     h.write_at=NULL;h.flush=NULL;
@@ -338,6 +361,14 @@ static int exercise(char **argv,uint32_t selector)
     TRY("remount",c->mount(&h,&vol,&info));
     if(c->stat(vol,a,&e)!=IFS_FS_NOT_FOUND||c->stat(vol,b,&e)!=IFS_FS_NOT_FOUND)return 1;
     TRY("list-deleted",names(c,vol,cpm?"/03":"/",0));
+    if(nested){
+        TRY("list-boot",c->directory_entry(vol,"/efi",0,&e));
+        if(e.type!=IFS_FS_ENTRY_DIRECTORY||strcmp(name,"Boot"))return 1;
+        TRY("kernel",c->read(vol,"/EFI/BOOT/KERNEL.EFI",0,got,sizeof got));
+        TRY("kernel-bytes",memcmp(got,data,sizeof data));
+        if(c->create(vol,"/EFI/boot/blocked",IFS_FS_ENTRY_FILE)!=IFS_FS_ACCESS)return 1;
+        printf("nested-remount-pass ");
+    }
     TRY("sibling-read",c->read(vol,k,0,got,4));
     TRY("sibling-compare",memcmp("KEEP",got,4));
     if(!c->remove(vol,k)||!c->rename(vol,k,a)||!c->truncate(vol,k,0))return 1;

@@ -28,7 +28,10 @@ check_one() {
     local id=$1 selector=$2 sector=$3 so=$4
     local -a extra args=(--filesystem "$id" "--sector-bytes=$sector")
     local option= expected= op bad path=/KERNEL.EFI
-    if [[ $id == cpm ]]; then path=/00/KERNEL.EFI; fi
+    case "$id" in
+        cpm) path=/00/KERNEL.EFI ;;
+        ofs|ffs|pfs3|sfs|sfs2) path=/EFI/BOOT/KERNEL.EFI ;;
+    esac
     unset BOOT_TEST_SYSV_SELECTOR BOOT_TEST_FORMAT_VARIANT
     if [[ $id == sysv ]]; then
         export BOOT_TEST_SYSV_SELECTOR=$selector
@@ -40,7 +43,7 @@ check_one() {
     elif [[ $selector != default ]]; then
         export BOOT_TEST_FORMAT_VARIANT=$selector
     fi
-    echo "Relocating $id selector=$selector sector=$sector"
+    echo "Relocating $id selector=$selector sector=$sector path=$path"
     "$work/drivers/create" "$so" "$id" "$sector" "$volume" "$path" "$payload"
     if [[ -n $option ]]; then
         sha256sum "$volume" > "$work/original"
