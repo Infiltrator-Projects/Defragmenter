@@ -2,6 +2,8 @@
 
 All **46 registered providers** passed the package and media checks for their tested profiles. The [sector run](https://github.com/Infiltrator-Projects/Defragmenter/actions/runs/52224040098) covers 45 file providers and Swap1 at 512 and 4096 bytes per logical sector, for **92 passes**. All 80 push workflows returned by GitHub for the 46 pinned source revisions completed successfully.
 
+The [subsequent native and boot report](native-and-boot.md) covers the twelve revised providers and the full firmware matrix. This page retains the original release set.
+
 ## What passed
 
 - Each published Debian archive matched the GitHub release digest and contained exactly one filesystem module. The package declared neither Depends nor Pre-Depends. The module had no dynamic dependencies or undefined dynamic symbols, no embedded boot driver and only the Common V2 export. Host build tools and independent test readers run outside the driver.
