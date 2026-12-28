@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Preserve historical commits before retiring their branches
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/archive-integrated-20261228.yml']
+permissions:
+  contents: write
+jobs:
+  preserve:
+    if: github.repository == 'Infiltrator-Projects/Defragmenter' && github.event.before == '8106ae5552a5a7b32cf4206a17930ab010d44d64'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify old tips and archive them under non-release tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/git"
+          while read -r branch sha archive; do
+            [[ "$branch" != main && "$archive" == archive-20261228/* ]]
+            [[ "$(gh api "$endpoint/ref/heads/$branch" --jq '.object.sha')" == "$sha" ]]
+            gh api --method POST "$endpoint/refs" -f ref="refs/tags/$archive" -f sha="$sha" --silent
+            [[ "$(gh api "$endpoint/ref/tags/$archive" --jq '.object.sha')" == "$sha" ]]
+            [[ "$(gh api "$endpoint/ref/heads/$branch" --jq '.object.sha')" == "$sha" ]]
+            gh api --method DELETE "$endpoint/refs/heads/$branch" --silent
+            echo "Verified $archive at $sha and retired $branch"
+          done <<'TIPS'
+          development/fix-fat-media-and-release b703ed53797fde2ba26d8080f5d49cf1db7cc669 archive-20261228/development/fix-fat-media-and-release-b703ed53797f
+          test-media-repair eb3a06ef4e0af36ea38f91bba23cf3cdac1354ca archive-20261228/test-media-repair-eb3a06ef4e0a
+          TIPS
