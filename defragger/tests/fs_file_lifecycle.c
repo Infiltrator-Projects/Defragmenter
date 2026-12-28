@@ -124,6 +124,37 @@ static int exercise(char **argv,uint32_t selector)
         10,11,11,10,11,12,14,20,20,20
     };
     const int sysv=!strcmp(api->format_id,"sysv");
+    const int cpm=!strcmp(api->format_id,"cpm");
+    const int qnx=!strcmp(api->format_id,"qnx6");
+    const int hfs=!strcmp(api->format_id,"hfsplus");
+    const int minix=!strcmp(api->format_id,"minix1")?1:!strcmp(api->format_id,"minix2")?2:0;
+    if(cpm||qnx||hfs||minix){
+        /* Validate each advertised choice, including shapes that must be
+         * rejected before the first write on a larger logical sector. */
+        static const uint32_t qnx_ids[]={1,2,4,5,6,7,8,9};
+        static const uint32_t cpm_ids[]={1,2,5,6};
+        static const uint32_t hfs_ids[]={0x10004,4,5,0x10005,0x20005,0x30005};
+        const unsigned count=qnx?8u:cpm?4u:hfs?6u:2u;
+        const IfsFsFormatChoicesOpsV2 *ops=ifs_fs_format_choices_v2(api);
+        IfsFsFormatChoiceV2 choice={.structure_bytes=sizeof choice};
+        if(!can_format||!ops||selector>=count)return 1;
+        const unsigned input=qnx?qnx_ids[selector]:cpm?cpm_ids[selector]:
+            hfs?hfs_ids[selector]:selector?30u:(unsigned)minix;
+        const unsigned probe=hfs?(selector<2?4u:5u):minix?(unsigned)minix:1u+(selector&1u);
+        const unsigned block=qnx?(selector<2?4096u:512u<<((selector-2u)/2u)):
+            cpm?(selector%2?2048u:1024u):hfs?4096u:1024u;
+        TRY("format-choice",ops->get_choice(selector,&choice));
+        if(!ifs_fs_format_choice_v2_valid(&choice)||choice.profile.format_variant!=input||
+           choice.profile.probe_variant!=probe||choice.alternate_probe_variant!=probe||
+           choice.profile.exact_block_bytes!=block)return 1;
+        if(!selector&&(p.format_variant!=input||p.probe_variant!=probe||
+            p.recommended_bytes!=choice.profile.recommended_bytes))return 1;
+        if(selector)p=choice.profile;
+        if(ops->get_choice(count,&choice)!=IFS_FS_END)return 1;
+        d.bytes=p.recommended_bytes;
+        if(cpm&&d.bytes!=(selector%2?737280u:184320u))return 1;
+        printf("choice=%u input=%u probe=%u block=%u ",selector,input,probe,block);
+    }
     const int swap0=!strcmp(api->format_id,"swap0");
     const int swap=swap0||!strcmp(api->format_id,"swap");
     uint32_t alternate=0;
@@ -165,6 +196,8 @@ static int exercise(char **argv,uint32_t selector)
             p=choice.profile;
             d.bytes=p.recommended_bytes;
             if(selector+1u==count && ops->get_choice(count,&choice)!=IFS_FS_END)return 1;
+        }else if(cpm||hfs||qnx||minix){
+            /* The exact provider choice was checked above. */
         }else if(swap){
             const IfsFsFormatChoicesOpsV2 *ops=ifs_fs_format_choices_v2(api);
             IfsFsFormatChoiceV2 choice={.structure_bytes=sizeof choice};
@@ -207,9 +240,29 @@ static int exercise(char **argv,uint32_t selector)
             h.options_bytes=(uint32_t)strlen(opt);
         }
     }
+    if(qnx&&sector>p.exact_block_bytes){
+        if(v->format(&h,p.format_variant,"QA",0)!=IFS_FS_UNSUPPORTED||d.writes||d.violation)return 1;
+        puts("incompatible block/sector geometry rejected without writes PASS");
+        fclose(tmp);return dlclose(so)!=0;
+    }
     TRY("format",v->format(&h,p.format_variant,
                            (p.flags&IFS_FS_FORMAT_ACCEPTS_LABEL)?"QA":NULL,0));
     if(!d.writes)return 1;
+    if(hfs){
+        unsigned char vh[8];
+        if(pread(d.fd,vh,8,1024)!=8||vh[0]!='H'||vh[1]!=(selector<2?'+':'X')||
+           vh[2]||vh[3]!=p.probe_variant||!!(vh[6]&0x20u)!=(selector==0||selector==3||selector==5))return 1;
+    }
+    if(cpm){
+        unsigned char dir[128];
+        if(pread(d.fd,dir,128,selector%2?9216:4608)!=128||
+           dir[0]!=0x20||dir[12]!=(selector>=2?17:1)||dir[96]!=(selector>=2?0x21:0xe5))return 1;
+    }
+    if(minix){
+        unsigned char magic[2];
+        unsigned expected=minix==1?(selector?0x138fu:0x137fu):(selector?0x2478u:0x2468u);
+        if(pread(d.fd,magic,2,1040)!=2||(magic[0]|(unsigned)magic[1]<<8)!=expected)return 1;
+    }
     TRY("probe",c->probe(&h,&variant));
     if(variant!=p.probe_variant && (!alternate || variant!=alternate)){
         printf("unexpected probe %" PRIu32 ", expected %" PRIu32 "\n",variant,p.probe_variant);
@@ -222,7 +275,6 @@ static int exercise(char **argv,uint32_t selector)
     if((c->header.capabilities&IFS_FS_CORE_ALL)!=IFS_FS_CORE_ALL)return 1;
     IfsFsVolumeInfoV2 info={.structure_bytes=sizeof info};
     void *vol=NULL;
-    const int cpm=!strcmp(api->format_id,"cpm");
     const char *a=cpm?"/03/TEST.BIN":"/TEST.BIN";
     const char *b=cpm?"/03/PROOF.BIN":"/PROOF.BIN";
     const char *k=cpm?"/03/KEEP.BIN":"/KEEP.BIN";
@@ -231,8 +283,15 @@ static int exercise(char **argv,uint32_t selector)
     char name[256];
     IfsFsEntryV2 e={.structure_bytes=sizeof e,.name=name,.name_capacity=sizeof name};
     TRY("mount",c->mount(&h,&vol,&info));
+    if((qnx||hfs||cpm||minix)&&info.variant!=variant)return 1;
+    if((qnx||cpm||hfs)&&info.block_bytes!=p.exact_block_bytes)return 1;
+    if(minix&&info.max_name_bytes!=(selector?30u:14u))return 1;
     TRY("create",c->create(vol,a,IFS_FS_ENTRY_FILE));
     TRY("write",c->write(vol,a,0,data,sizeof data));
+    if(hfs){
+        int lower=c->stat(vol,"/test.bin",&e);
+        if(lower!=((selector==2||selector==3)?IFS_FS_NOT_FOUND:IFS_FS_OK))return 1;
+    }
     TRY("sibling",c->create(vol,k,IFS_FS_ENTRY_FILE));
     TRY("preserve",c->write(vol,k,0,"KEEP",4));
     /* Some formats implement replacement and others refuse a collision.
@@ -302,6 +361,10 @@ int main(int argc,char **argv)
                            !strcmp(argv[2],"ffs")?3u:
                            !strcmp(argv[2],"pfs3")?1u:
                            !strcmp(argv[2],"vmfs")?1u:
+                           !strcmp(argv[2],"qnx6")?7u:
+                           !strcmp(argv[2],"hfsplus")?5u:
+                           !strcmp(argv[2],"cpm")?3u:
+                           (!strcmp(argv[2],"minix1")||!strcmp(argv[2],"minix2"))?1u:
                            !strcmp(argv[2],"swap0")?15u:
                            !strcmp(argv[2],"swap")?10u:0u;
     for(unsigned i=0;i<=choices;++i){

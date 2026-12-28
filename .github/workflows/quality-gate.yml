@@ -47,10 +47,10 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Infiltrator-Projects/Boot
-          ref: 03733cd19d9376e470f622cd73860cfa04329e3c
+          ref: f6f992cebce2dd29bea4dc8eb02adbc8c247199d
           path: .boot-verify
           persist-credentials: false
-      - name: Relocate released System V, Amiga and VMFS media and verify with BOOT
+      - name: Relocate 68 layouts on 512-byte sectors and 62 on 4 KiB sectors and verify through BOOT
         run: |
           bash defragger/tests/relocate-released-variants.sh \
             "$PWD/defragger/build/defragmenter-operation-engine-v2-test" "$PWD/.boot-verify"

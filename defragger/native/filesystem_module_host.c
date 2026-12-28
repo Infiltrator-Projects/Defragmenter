@@ -6,6 +6,7 @@
 #include "filesystem_module_host.h"
 #include "filesystem_defrag_abi.h"
 #include "infiltratr/filesystem_module_v2.h"
+#include "infiltratr/filesystem_format_choices_v2.h"
 #include "ld_generic_layout.h"
 #include "version.h"
 #include "ld_device.h"
@@ -330,12 +331,72 @@ static int ifs_safe_module_filename(const char *name) {
     return 1;
 }
 
+/* Optional provider-owned formatter metadata. Query it while the verified
+ * image is loaded and copy only value types out of the provider. A broken
+ * enumeration must not hide an otherwise readable installed module. */
+enum { IFS_INVENTORY_MAX_CHOICES=128 };
+typedef struct {
+    IfsFsFormatChoiceV2 values[IFS_INVENTORY_MAX_CHOICES];
+    unsigned count;
+    int valid;
+} IfsInventoryChoices;
+static void inventory_choices(const IfsFsModuleApiV2 *api,IfsInventoryChoices *out)
+{
+    const IfsFsFormatChoicesOpsV2 *ops=ifs_fs_format_choices_v2(api);
+    out->count=0;
+    out->valid=0;
+    if(!ops){
+        const IfsFsFormatProfileOpsV2 *profile=(const void *)ifs_fs_group_v2(
+            api,IFS_FS_GROUP_FORMAT_PROFILE);
+        if(!profile){out->valid=1;return;}
+        IfsFsFormatChoiceV2 *choice=out->values;
+        *choice=(IfsFsFormatChoiceV2){.structure_bytes=sizeof(*choice),
+            .profile={.structure_bytes=sizeof(choice->profile)}};
+        if(!profile->get_default||profile->get_default(&choice->profile)!=IFS_FS_OK||
+           !ifs_fs_format_profile_v2_valid(&choice->profile))return;
+        choice->alternate_probe_variant=choice->profile.probe_variant;
+        memcpy(choice->name,"Default",sizeof("Default"));
+        out->count=1;out->valid=1;return;
+    }
+    for(unsigned i=0;i<=IFS_INVENTORY_MAX_CHOICES;i++){
+        IfsFsFormatChoiceV2 item={.structure_bytes=sizeof item};
+        int rc=ops->get_choice(i,&item);
+        if(rc==IFS_FS_END){out->valid=i>0;return;}
+        if(rc||i==IFS_INVENTORY_MAX_CHOICES||!ifs_fs_format_choice_v2_valid(&item))return;
+        out->values[out->count++]=item;
+    }
+}
+static void print_inventory_choices(const IfsInventoryChoices *choices)
+{
+    if(!choices->valid){fputs("null",stdout);return;}
+    fputc('[',stdout);
+    for(unsigned i=0;i<choices->count;i++){
+        const IfsFsFormatChoiceV2 *c=&choices->values[i];
+        const IfsFsFormatProfileV2 *p=&c->profile;
+        if(i)fputc(',',stdout);
+        fputs("{\"name\":\"",stdout);
+        for(const unsigned char *s=(const unsigned char *)c->name;*s;s++){
+            if(*s=='"'||*s=='\\')fputc('\\',stdout);
+            fputc(*s,stdout);
+        }
+        printf("\",\"format_variant\":%u,\"probe_variant\":%u,\"alternate_probe_variant\":%u,"
+               "\"block_bytes\":%u,\"minimum_bytes\":%llu,\"recommended_bytes\":%llu,"
+               "\"maximum_bytes\":%llu,\"format_flags\":%u,\"profile_flags\":%u}",
+               p->format_variant,p->probe_variant,c->alternate_probe_variant,
+               p->exact_block_bytes,(unsigned long long)p->minimum_bytes,
+               (unsigned long long)p->recommended_bytes,(unsigned long long)p->maximum_bytes,
+               c->supported_format_flags,p->flags);
+    }
+    fputc(']',stdout);
+}
+
 /* Inspect metadata without opening or writing any filesystem target. Never
  * trust a filename as a format identity: that identity comes from the SO's
  * versioned interface. An incompatible module is not a generic provider. */
 static int ifs_probe_module_v2(int directory, const char *name,
                                char format[IFS_FS_MAX_FORMAT_ID+1u], uint64_t *capabilities,
-                               uint64_t *group_mask, uint64_t *media_caps) {
+                               uint64_t *group_mask, uint64_t *media_caps,
+                               IfsInventoryChoices *choices) {
     if (!ifs_safe_module_filename(name) || !format || !capabilities || !group_mask)
         return -1;
     int fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
@@ -366,6 +427,7 @@ static int ifs_probe_module_v2(int directory, const char *name,
             memcpy(format, api->format_id, length + 1u);
             *capabilities = defrag ? defrag->header.capabilities : 0u;
             *group_mask = api->group_mask;
+            if (choices) inventory_choices(api,choices);
             if (media_caps) *media_caps = media ? media->media_capabilities : 0u;
             result = 0;
         }
@@ -389,7 +451,7 @@ int ifs_filesystem_module_visit_v2(IfsFilesystemVisitorV2 visitor,void *context)
         if(!item){if(errno)rc=-1;break;}
         char id[IFS_FS_MAX_FORMAT_ID+1u]={0};
         uint64_t caps=0u,groups=0u,media=0u;
-        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,&media))continue;
+        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,&media,NULL))continue;
         rc=visitor(context,id,caps,groups,media);
         if(rc)break;
     }
@@ -413,8 +475,9 @@ int ifs_filesystem_module_list_v2(void) {
     while ((item = readdir(entries)) != NULL) {
         char format[IFS_FS_MAX_FORMAT_ID+1u];
         uint64_t capabilities = 0u, groups = 0u;
+        IfsInventoryChoices choices;
         if (ifs_probe_module_v2(directory, item->d_name,
-                                format, &capabilities, &groups, 0) != 0)
+                                format, &capabilities, &groups, NULL, &choices) != 0)
             continue;
         if (!first) fputc(',', stdout);
         first = 0;
@@ -422,10 +485,12 @@ int ifs_filesystem_module_list_v2(void) {
             (groups & IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG)) != 0u;
         printf("{\"format_id\":\"%s\",\"filename\":\"%s\","
                "\"abi\":2,\"group_mask\":%llu,\"capabilities\":%llu,"
-               "\"defrag_group\":%s}",
+               "\"defrag_group\":%s,\"format_choices\":",
                format, item->d_name, (unsigned long long)groups,
                (unsigned long long)capabilities,
                has_defrag ? "true" : "false");
+        print_inventory_choices(&choices);
+        fputc('}',stdout);
     }
     fputs("]}\n", stdout);
     closedir(entries);
@@ -453,7 +518,7 @@ static int ifs_filesystem_module_find_selected_v2(
         uint64_t capabilities = 0u, groups = 0u, media = 0u;
         if (ifs_probe_module_v2(directory, item->d_name,
                                 discovered, &capabilities, &groups,
-                                &media) != 0 ||
+                                &media,NULL) != 0 ||
             strcmp(discovered, format) != 0)
             continue;
         if (++matches != 1u) break;
@@ -1248,7 +1313,7 @@ int ifs_filesystem_module_detect_installed_v2(const char *target,char *format,
         if(!item){if(!errno)result=0;break;}
         char id[IFS_FS_MAX_FORMAT_ID+1u]={0};
         uint64_t caps=0u,groups=0u;
-        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,0))continue;
+        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,0,NULL))continue;
         char *argv[]={(char *)"defragmenter-v2-probe",(char *)"probe-only",
             (char *)target,NULL};
         if(ifs_filesystem_module_run(id,item->d_name,3,argv))continue;

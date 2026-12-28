@@ -102,4 +102,19 @@ jobs:
           defragger/build-abi/defragmenter-operation-engine-v2-test \
             --list-installed-modules > inventory-with-old.json
           cmp module-inventory.json inventory-with-old.json
+          python3 - "$FORMAT" <<'PY'
+          import json, sys
+          with open("module-inventory.json") as f:
+              modules = json.load(f)["modules"]
+          if len(modules) != 1 or modules[0]["format_id"] != sys.argv[1]:
+              raise SystemExit("unexpected module inventory")
+          choices = modules[0]["format_choices"]
+          if not choices or not all(c["name"] for c in choices):
+              raise SystemExit("missing Common V2 formatter metadata")
+          print("Installed choices", choices)
+          PY
           echo "COMMON_V2_ONLY_PROVIDER_ACCEPTANCE_PASS $FS_REPO $FORMAT"
+      - name: Run the pinned release through file operations at both logical sector sizes
+        env:
+          FORMAT: ${{ inputs.format_id }}
+        run: bash defragger/tests/qualify_release.sh sector "$FORMAT"
