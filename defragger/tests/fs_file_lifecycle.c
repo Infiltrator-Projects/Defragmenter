@@ -248,6 +248,16 @@ static int exercise(char **argv,uint32_t selector)
     TRY("format",v->format(&h,p.format_variant,
                            (p.flags&IFS_FS_FORMAT_ACCEPTS_LABEL)?"QA":NULL,0));
     if(!d.writes)return 1;
+    if(!strcmp(api->format_id,"hfs")){
+        unsigned char primary[30],alternate_mdb[30];
+        if(pread(d.fd,primary,sizeof primary,1024)!=(ssize_t)sizeof primary ||
+           pread(d.fd,alternate_mdb,sizeof alternate_mdb,(off_t)d.bytes-1024)!=(ssize_t)sizeof alternate_mdb ||
+           memcmp(primary,alternate_mdb,sizeof primary))return 1;
+        const unsigned bitmap=(primary[14]*256u+primary[15])*512u;
+        const unsigned heap=(primary[28]*256u+primary[29])*512u;
+        if(bitmap<4096u || bitmap>=heap)return 1;
+        printf("hfs-bitmap=%u ",bitmap);
+    }
     if(hfs){
         unsigned char vh[8];
         if(pread(d.fd,vh,8,1024)!=8||vh[0]!='H'||vh[1]!=(selector<2?'+':'X')||
@@ -283,6 +293,12 @@ static int exercise(char **argv,uint32_t selector)
     char name[256];
     IfsFsEntryV2 e={.structure_bytes=sizeof e,.name=name,.name_capacity=sizeof name};
     TRY("mount",c->mount(&h,&vol,&info));
+    const unsigned native_block=!strcmp(api->format_id,"ffs")?sector:
+        !strcmp(api->format_id,"udf")?(sector<2048u?2048u:sector):0;
+    if(native_block){
+        if(info.block_bytes!=native_block || info.variant!=variant)return 1;
+        printf("native-block=%u ",native_block);
+    }
     if((qnx||hfs||cpm||minix)&&info.variant!=variant)return 1;
     if((qnx||cpm||hfs)&&info.block_bytes!=p.exact_block_bytes)return 1;
     if(minix&&info.max_name_bytes!=(selector?30u:14u))return 1;
@@ -359,6 +375,7 @@ static int exercise(char **argv,uint32_t selector)
     h.write_at=NULL;h.flush=NULL;
     const uint64_t count=d.writes;
     TRY("remount",c->mount(&h,&vol,&info));
+    if(native_block && (info.block_bytes!=native_block || info.variant!=variant))return 1;
     if(c->stat(vol,a,&e)!=IFS_FS_NOT_FOUND||c->stat(vol,b,&e)!=IFS_FS_NOT_FOUND)return 1;
     TRY("list-deleted",names(c,vol,cpm?"/03":"/",0));
     if(nested){
