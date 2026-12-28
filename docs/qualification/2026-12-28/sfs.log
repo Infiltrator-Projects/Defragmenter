@@ -1,0 +1,127 @@
+Filesystem-SFS v1.1.1
+Source 289d110e53eeace690ebd64c45b5b6aa26c1f1ae
+DEB SHA256 b3813e580085157d3a4fd7804032cc39d1299d09942325ca020c9320a8706673
+SFS.so SHA256 399d9c3bf59d9f7137286a71fa8fcc7eca740dcc0cd81d1a6de950e1d9458380
+Defragmenter 8c258ea4aa5eb0961a244509be7c7c6a00f64570
+Libraries 75a99474380a886ca7e8e29205d7e46ebd9f01d0
+
+preflight
+sfs: required Common V2 operations available
+preflight-corpus
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs Common V2 corpus failed at CORE.READ and payload comparison
+LDTM_PHASE	Checking sfs corpus and payload
+Common V2 verifier rejected one corrupted payload byte and accepted the restored corpus
+sfs Common V2 fixture creation passed
+qualify-create
+sfs Common V2 corpus failed at CORE.MOUNT
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_STATUS	sfs	populated	Common V2 corpus fully verified; provider extent maps proved all eight large files fragmented
+verify
+LDTM_PHASE	Checking sfs corpus and payload
+sfs Common V2 corpus verification passed
+verify-corruption
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs Common V2 corpus failed at CORE.READ and payload comparison
+LDTM_PHASE	Checking sfs corpus and payload
+Common V2 verifier rejected one corrupted payload byte and accepted the restored corpus
+qualify-defrag
+LDTM_PHASE	Checking sfs corpus and payload
+@@STOP_READY
+LDTM_PHASE	Checking sfs corpus and payload
+Common V2 provider operation verified and durably synced
+sfs: defrag verified all corpus bytes and zero fragmented large files
+qualify-create
+sfs Common V2 corpus failed at CORE.MOUNT
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_STATUS	sfs	populated	Common V2 corpus fully verified; provider extent maps proved all eight large files fragmented
+qualify-growth
+LDTM_PHASE	Checking sfs corpus and payload
+@@STOP_READY
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+Common V2 provider operation verified and durably synced
+Independent Common V2 allocation map proved a contiguous 10% free growth gap after every nonempty file
+sfs: growth-defrag verified all corpus bytes and zero fragmented large files
+preflight-mutations
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+@@STOP_READY
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+Common V2 provider operation verified and durably synced
+@@STOP_READY
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+Common V2 provider operation verified and durably synced
+Common V2 corpus bytes, contiguous files, integrity and every nonempty file's 10% contiguous free growth gap verified
+qualify-recovery
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 1; recovered 0; all payloads verified
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 2; recovered 0; all payloads verified
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 3; recovered 1; all payloads verified
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 4; recovered 1; all payloads verified
+sfs: interrupted native relocation policy 0 and independent replay qualification passed
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 1; recovered 0; all payloads verified
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 2; recovered 0; all payloads verified
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Formatting sfs
+LDTM_PHASE	Writing fragmented sfs corpus
+LDTM_PHASE	Checking sfs corpus and payload
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 3; recovered 1; all payloads verified
+LDTM_PHASE	Checking sfs corpus and payload
+sfs: crash after durable barrier 4; recovered 1; all payloads verified
+sfs: interrupted native relocation policy 10 and independent replay qualification passed
+Both Common V2 recovery policies passed
+PASS sfs full

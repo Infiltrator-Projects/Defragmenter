@@ -1,0 +1,127 @@
+Filesystem-UFS2 v1.0.40
+Source 941263be284081ce1f60e0878853f3b517ccac85
+DEB SHA256 1e7ded5a423318ba95e52d60ba9a571936b7f5e05de9225bf939c6124fb77a10
+UFS2.so SHA256 c710ceb53ff87cdf1c9c7e1eeaa1fca91ca83933e1dc3ef303c172572652ce4a
+Defragmenter 8c258ea4aa5eb0961a244509be7c7c6a00f64570
+Libraries 75a99474380a886ca7e8e29205d7e46ebd9f01d0
+
+preflight
+ufs2: required Common V2 operations available
+preflight-corpus
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2 Common V2 corpus failed at CORE.READ and payload comparison
+LDTM_PHASE	Checking ufs2 corpus and payload
+Common V2 verifier rejected one corrupted payload byte and accepted the restored corpus
+ufs2 Common V2 fixture creation passed
+qualify-create
+ufs2 Common V2 corpus failed at CORE.MOUNT
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_STATUS	ufs2	populated	Common V2 corpus fully verified; provider extent maps proved all eight large files fragmented
+verify
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2 Common V2 corpus verification passed
+verify-corruption
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2 Common V2 corpus failed at CORE.READ and payload comparison
+LDTM_PHASE	Checking ufs2 corpus and payload
+Common V2 verifier rejected one corrupted payload byte and accepted the restored corpus
+qualify-defrag
+LDTM_PHASE	Checking ufs2 corpus and payload
+@@STOP_READY
+LDTM_PHASE	Checking ufs2 corpus and payload
+Common V2 provider operation verified and durably synced
+ufs2: defrag verified all corpus bytes and zero fragmented large files
+qualify-create
+ufs2 Common V2 corpus failed at CORE.MOUNT
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_STATUS	ufs2	populated	Common V2 corpus fully verified; provider extent maps proved all eight large files fragmented
+qualify-growth
+LDTM_PHASE	Checking ufs2 corpus and payload
+@@STOP_READY
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+Common V2 provider operation verified and durably synced
+Independent Common V2 allocation map proved a contiguous 10% free growth gap after every nonempty file
+ufs2: growth-defrag verified all corpus bytes and zero fragmented large files
+preflight-mutations
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+@@STOP_READY
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+Common V2 provider operation verified and durably synced
+@@STOP_READY
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+Common V2 provider operation verified and durably synced
+Common V2 corpus bytes, contiguous files, integrity and every nonempty file's 10% contiguous free growth gap verified
+qualify-recovery
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 1; recovered 0; all payloads verified
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 2; recovered 0; all payloads verified
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 3; recovered 1; all payloads verified
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 4; recovered 1; all payloads verified
+ufs2: interrupted native relocation policy 0 and independent replay qualification passed
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 1; recovered 0; all payloads verified
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 2; recovered 0; all payloads verified
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Formatting ufs2
+LDTM_PHASE	Writing fragmented ufs2 corpus
+LDTM_PHASE	Checking ufs2 corpus and payload
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 3; recovered 1; all payloads verified
+LDTM_PHASE	Checking ufs2 corpus and payload
+ufs2: crash after durable barrier 4; recovered 1; all payloads verified
+ufs2: interrupted native relocation policy 10 and independent replay qualification passed
+Both Common V2 recovery policies passed
+PASS ufs2 full
