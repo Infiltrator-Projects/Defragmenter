@@ -70,3 +70,7 @@ The `.run` embeds source from the qualified Git commit and the exact pinned Comm
 Start with the [documentation index](docs/README.md) for the engineering philosophy, architecture, decisions, ownership, roadmap, validation, safety status, references and [condensed changelog](CHANGELOG.md).
 
 Full historical release prose remains available from the [published v1.8.0-281 source tag](https://github.com/Infiltrator-Projects/Defragmenter/tree/v1.8.0-281), without being duplicated in the current documentation.
+
+### Ambiguous historical media
+
+Use `--filesystem sysv` with one explicit `--sysv-layout=` value in the operation engine when a layout needs a host hint. Use `pdp-s5-stateless` for PDP-11 System V, `xenix-v7-le` for little-endian V7 XENIX and `xenix-v7-be` for big-endian V7 XENIX. For example, `defragmenter-operation-engine volume-info disk.img --filesystem sysv --sysv-layout=xenix-v7-le` inspects an offline image. The provider must confirm the requested identity before the operation can proceed. Existing write confirmation and exclusive access requirements still apply.

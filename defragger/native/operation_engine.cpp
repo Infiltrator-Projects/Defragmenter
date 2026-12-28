@@ -23,7 +23,9 @@ namespace {
 int usage() {
     std::fputs(
         "usage: defragmenter-operation-engine-cpp "
-        "[--list-plugins|--list-installed-modules] OPERATION DEVICE [--filesystem ID] [worker options...]\n",
+        "[--list-plugins|--list-installed-modules] OPERATION DEVICE [--filesystem ID] [worker options...]\n"
+        "System V hints require --filesystem sysv and "
+        "--sysv-layout=pdp-s5-stateless|xenix-v7-le|xenix-v7-be\n",
         stderr);
     return 2;
 }
@@ -85,6 +87,12 @@ int main(int argc, char** argv) {
     if(!filesystem.empty() && !ifs_fs_format_id_valid(filesystem.c_str())) {
         std::fputs("invalid Common V2 filesystem identifier\n",stderr);
         return 2;
+    }
+    for (const auto& arg : forwarded) {
+        if (arg.rfind("--sysv-layout=",0U)==0U && filesystem!="sysv") {
+            std::fputs("An explicit layout requires --filesystem sysv\n",stderr);
+            return 2;
+        }
     }
     struct stat status {};
     if (stat(device.c_str(), &status) != 0) {

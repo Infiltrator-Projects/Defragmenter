@@ -26,6 +26,15 @@ printf 'TESTV2FS' | dd of="$device" bs=1 conv=notrunc status=none
 # Mutating through a valid, trusted V2 provider without an exact target
 # confirmation must be rejected before any filesystem block is modified.
 original=$(sha256sum "$device" | cut -d' ' -f1)
+for op in map-catalogue analyse analyse-json; do
+    for arg in --sysv-layout=xenix-v7-be --path=/FILE --write; do
+        if "$engine" "$op" "$device" --filesystem testv2 "$arg" > /dev/null 2>&1; then
+            echo "unexpected argument accepted: $op $arg" >&2
+            exit 1
+        fi
+    done
+done
+test "$original" = "$(sha256sum "$device" | cut -d' ' -f1)"
 if "$engine" defrag "$device" --filesystem testv2 --path=/FILE \
    > /dev/null 2>&1; then
     echo "Unconfirmed strict V2 mutation was accepted" >&2; exit 1

@@ -932,7 +932,8 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     if(command->argc<3 || !command->argv[1] || !command->argv[2])return 2;
     const char *operation=command->argv[1],*path="/",*confirmed_target=NULL;
     int explicit_path=0;
-    uint32_t requested_sector=0u;
+    uint32_t requested_sector=0u,expected_sysv=0u;
+    const char *sysv_layout=NULL;
     int explicit_write=0;
     /* Internal, silent read-only identification. The universal dispatcher
      * uses provider-owned CORE.PROBE to select UFS1 or UFS2; never parse
@@ -944,7 +945,6 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     const int catalogue=!strcmp(operation,"map-catalogue") ||
         !strcmp(operation,"analyse") || !strcmp(operation,"analyse-json");
     const int path_map=!strcmp(operation,"map");
-    if(catalogue && command->argc!=3)return 2;
     const int analysing=probing || reporting || catalogue || path_map;
     const int defragging=!strcmp(operation,"defrag");
     const int growing=!strcmp(operation,"growth-defrag");
@@ -980,6 +980,13 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
             if(explicit_path)return 2;
             path=arg+7;
             explicit_path=1;
+        } else if(!strncmp(arg,"--sysv-layout=",14u)) {
+            if(sysv_layout || strcmp(api->format_id,"sysv"))return 2;
+            sysv_layout=arg+14;
+            if(!strcmp(sysv_layout,"pdp-s5-stateless"))expected_sysv=16;
+            else if(!strcmp(sysv_layout,"xenix-v7-le"))expected_sysv=18;
+            else if(!strcmp(sysv_layout,"xenix-v7-be"))expected_sysv=19;
+            else return 2;
         } else if(!strncmp(arg,"--sector-bytes=",15u)) {
             if(requested_sector)return 2;
             char *end=NULL;
@@ -1001,7 +1008,7 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
         fputs("Common V2 mutation requires --write --confirm DEVICE\n",stderr);
         return 2;
     }
-    if((reporting && explicit_path) ||
+    if(((reporting || catalogue) && explicit_path) ||
        (!recovering && !v2_path_valid(path))) {
         fputs("Common V2 mapping/planning requires a valid absolute filesystem path\n",stderr);
         return 2;
@@ -1027,8 +1034,14 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     IfsFsHostRuntimeV2 h;
     if(ifs_filesystem_target_runtime_v2(&b,writable,requested_sector,&h))
         goto cleanup_target;
+    if(sysv_layout) {
+        h.options_format_id="sysv";
+        h.options_data=sysv_layout;
+        h.options_bytes=(uint32_t)strlen(sysv_layout);
+    }
     uint32_t variant=0u;
-    if(core->probe(&h,&variant)!=IFS_FS_OK) {
+    if(core->probe(&h,&variant)!=IFS_FS_OK ||
+       (expected_sysv && variant!=expected_sysv)) {
         if(!probing)
             fputs("V2 provider rejected the target's filesystem geometry\n",stderr);
         goto cleanup_target;
@@ -1051,6 +1064,11 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     void *volume=NULL;
     if(core->mount(&h,&volume,&info)!=IFS_FS_OK || !volume) {
         fputs("Native V2 filesystem mount failed\n",stderr);
+        goto cleanup_target;
+    }
+    if(expected_sysv && info.variant!=expected_sysv) {
+        (void)core->unmount(volume);
+        fputs("System V mount disagrees with the explicit layout\n",stderr);
         goto cleanup_target;
     }
     int operation_ok=0;

@@ -43,6 +43,17 @@ jobs:
           ctest --test-dir defragger/build \
             --output-on-failure \
             -R '^defragmenter-strict-common-v2-host$'
+      - name: Obtain the BOOT Common V2 media writer and independent reader
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/Boot
+          ref: 03733cd19d9376e470f622cd73860cfa04329e3c
+          path: .boot-verify
+          persist-credentials: false
+      - name: Relocate released System V, Amiga and VMFS media and verify with BOOT
+        run: |
+          bash defragger/tests/relocate-released-variants.sh \
+            "$PWD/defragger/build/defragmenter-operation-engine-v2-test" "$PWD/.boot-verify"
       - name: Verify generic corpus and application policy contracts
         run: |
           ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-(core|corpus-contract|catalogue|install|gui)$'
