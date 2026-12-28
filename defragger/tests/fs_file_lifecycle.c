@@ -248,6 +248,15 @@ static int exercise(char **argv,uint32_t selector)
     TRY("format",v->format(&h,p.format_variant,
                            (p.flags&IFS_FS_FORMAT_ACCEPTS_LABEL)?"QA":NULL,0));
     if(!d.writes)return 1;
+    if(!strcmp(api->format_id,"omfs")){
+        static const unsigned char geometry[8]={0,0,16,0,0,0,0,2}; /* BE32 4096, two mirrors */
+        unsigned char raw[12];
+        if(pread(d.fd,raw,sizeof raw,276)!=(ssize_t)sizeof raw ||
+           memcmp(raw,geometry,sizeof geometry) || raw[8] || raw[9] || raw[11])return 1;
+        const unsigned system_block=raw[10]*256u;
+        if(system_block!=(sector<2048u?2048u:sector))return 1;
+        printf("omfs-system=%u ",system_block);
+    }
     if(!strcmp(api->format_id,"hfs")){
         unsigned char primary[30],alternate_mdb[30];
         if(pread(d.fd,primary,sizeof primary,1024)!=(ssize_t)sizeof primary ||
