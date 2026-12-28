@@ -2,6 +2,13 @@
 
 This is a **maintained milestone summary**, not an assertion that every intermediate alpha build was individually release-qualified. The exact source, release notes, asset identities and original detailed chronology are preserved in [Git history](https://github.com/Infiltrator-Projects/Defragmenter/commits/main) and [published tags/releases](https://github.com/Infiltrator-Projects/Defragmenter/releases). The full pre-cleanup changelog and 17 historical release notes are retained at [v1.8.0-281](https://github.com/Infiltrator-Projects/Defragmenter/tree/v1.8.0-281).
 
+## 1.8.0-316
+
+- Select the XFS4 and XFS5 providers by version and the Swap0 and Swap1 providers by signature. Refuse ambiguous matches.
+- Add classic XFS and legacy swap media to the 48-driver catalogue. Keep both swap formats out of file relocation.
+- Map eight System V family formats to SYSV.so and exercise all 32 selectors in the file lifecycle test.
+- Pin Swap0 0.1.1 so the common formatter can omit the label. Retain the serialised module and package hashes for each tested release.
+
 ## Unreleased — documentation and manual maintenance
 
 - Reconciled the ZFS capability requirement with the currently enforced analysis-only runtime limit.
