@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Verify 46 standalone filesystem packages and 92 sector tests
+on:
+  push:
+    branches: [qualification/comprehensive-v2]
+    paths:
+      - defragger/tests/fs_file_lifecycle.c
+      - defragger/tests/qualify_release.sh
+      - defragger/tests/qualified-releases.tsv
+      - .github/workflows/release-operations.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Validate pinned package inventory
+        run: |
+          set -euo pipefail
+          pins=defragger/tests/qualified-releases.tsv
+          awk 'NF!=7 || repo[$1]++ || id[$2]++ {exit 1} END{if(NR!=46)exit 1}' "$pins"
+          awk '/- repository: Infiltrator-Projects\/Filesystem-/ {split($3,a,"/");repo=a[2]}
+               /format_id: / && repo {print repo,$2;repo=""}' .github/workflows/fragmented-media-qualification.yml | sort > "$RUNNER_TEMP/matrix"
+          awk '{print $1,$2}' "$pins" | sort | diff -u "$RUNNER_TEMP/matrix" -
+      - name: Verify the ELF and both sector sizes for every release
+        shell: bash
+        run: |
+          set -euo pipefail
+          pins=defragger/tests/qualified-releases.tsv
+          printf '| Repository | Release | SHA-256 | 512 and 4096 bytes |\n|---|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          while read -r repo id tag digest asset source binary; do
+            echo "::group::$repo $tag"
+            if bash defragger/tests/qualify_release.sh sector "$id" </dev/null; then
+              result=PASS
+            else
+              result=FAIL
+              failed=1
+            fi
+            echo "::endgroup::"
+            printf '| [%s](https://github.com/Infiltrator-Projects/%s/commit/%s) | [%s](https://github.com/Infiltrator-Projects/%s/releases/tag/%s) | `%s` | %s |\n' "$repo" "$repo" "$source" "$tag" "$repo" "$tag" "$digest" "$result" >> "$GITHUB_STEP_SUMMARY"
+          done < "$pins"
+          exit "$failed"
