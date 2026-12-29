@@ -1373,3 +1373,204 @@ bool ld_device_is_serial_flash(const LdDevice *device) {
     return infiltratr_string_starts_with(
         infiltratr_path_basename(device->path), "mmcblk");
 }
+
+static void ld_discovery_hints(LdBlockNode *node, const char *sysfs)
+{
+    char path[PATH_MAX];
+    int n = snprintf(path, sizeof path, "%s/uevent", sysfs);
+    if (n < 0 || (size_t)n >= sizeof path) return;
+    FILE *source = fopen(path, "r");
+    char *line = NULL;
+    size_t cap = 0;
+    if (source) {
+        while (getline(&line, &cap, source) >= 0) {
+            infiltratr_trim_line_end(line);
+            if (!strncmp(line, "PARTNAME=", 9) && strlen(line + 9) < sizeof node->partlabel)
+                memcpy(node->partlabel, line + 9, strlen(line + 9) + 1u);
+        }
+        fclose(source);
+    }
+    /* The desktop may show cached identifiers until the selected provider
+     * probes the volume. Never fill the kernel partition name from a cache. */
+    n = snprintf(path, sizeof path, "/run/udev/data/b%u:%u",
+                 major(node->number), minor(node->number));
+    if (n > 0 && (size_t)n < sizeof path && (source = fopen(path, "r")) != NULL) {
+        while (getline(&line, &cap, source) >= 0) {
+            infiltratr_trim_line_end(line);
+            char *value = strchr(line, '=');
+            if (!value) continue;
+            *value++ = 0;
+            if (!strcmp(line, "E:ID_FS_LABEL"))
+                infiltratr_copy_string(node->label, sizeof node->label, value);
+            if (!strcmp(line, "E:ID_FS_TYPE"))
+                infiltratr_copy_string(node->filesystem, sizeof node->filesystem, value);
+            if (!strcmp(line, "E:ID_FS_UUID"))
+                infiltratr_copy_string(node->uuid, sizeof node->uuid, value);
+            if (!strcmp(line, "E:ID_PART_ENTRY_UUID"))
+                infiltratr_copy_string(node->partuuid, sizeof node->partuuid, value);
+        }
+        fclose(source);
+    }
+    free(line);
+}
+
+void ld_block_inventory_free(LdBlockInventory *inventory)
+{
+    if (inventory) free(inventory->nodes);
+    free(inventory);
+}
+
+static int ld_node_compare(const void *a, const void *b)
+{
+    return strcmp(((const LdBlockNode *)a)->path, ((const LdBlockNode *)b)->path);
+}
+
+static bool ld_node_from_sysfs(const char *path, dev_t expected, LdBlockNode *node)
+{
+    char sysfs[PATH_MAX], attr[PATH_MAX], parent[PATH_MAX];
+    struct stat st;
+    bool child = false;
+    memset(node, 0, sizeof *node);
+    if (stat(path, &st) || !S_ISBLK(st.st_mode) ||
+        (expected && st.st_rdev != expected) ||
+        !ld_resolve_sysfs_device(st.st_rdev, sysfs, sizeof sysfs) ||
+        !ld_sysfs_is_partition(sysfs, &child) ||
+        !ld_sysfs_size_bytes(sysfs, &node->bytes) || !node->bytes ||
+        strlen(path) >= sizeof node->path) return false;
+    infiltratr_copy_string(node->path, sizeof node->path, path);
+    node->number = st.st_rdev;
+    node->parent = st.st_rdev;
+    node->leaf = true;
+    if (child) {
+        int n = snprintf(attr, sizeof attr, "%s/start", sysfs);
+        if (n < 0 || (size_t)n >= sizeof attr ||
+            !infiltratr_read_u64_file(attr, &node->start)) return false;
+        char *slash = strrchr(sysfs, '/');
+        if (!slash || slash == sysfs) return false;
+        *slash = '\0';
+        n = snprintf(attr, sizeof attr, "%s/dev", sysfs);
+        if (n < 0 || (size_t)n >= sizeof attr ||
+            !ld_read_sysfs_device(attr, &node->parent)) return false;
+        n = snprintf(parent, sizeof parent, "/dev/%s", infiltratr_path_basename(sysfs));
+        *slash = '/';
+        struct stat disk;
+        if (n < 0 || (size_t)n >= sizeof parent || stat(parent, &disk) ||
+            !S_ISBLK(disk.st_mode) || disk.st_rdev != node->parent ||
+            ld_block_device_info(parent, &node->disk)) return false;
+        uint64_t ro = 0;
+        n = snprintf(attr, sizeof attr, "%s/ro", sysfs);
+        if (n < 0 || (size_t)n >= sizeof attr || !infiltratr_read_u64_file(attr, &ro))
+            return false;
+        if (ro) node->disk.read_only = true;
+    } else if (ld_block_device_info(path, &node->disk)) return false;
+    ld_discovery_hints(node, sysfs);
+    return true;
+}
+
+static bool ld_add_node(LdBlockInventory *view, const LdBlockNode *node)
+{
+    if (view->count == SIZE_MAX / sizeof *view->nodes) return false;
+    void *next = realloc(view->nodes, (view->count + 1u) * sizeof *view->nodes);
+    if (!next) return false;
+    view->nodes = next;
+    view->nodes[view->count++] = *node;
+    return true;
+}
+
+LdBlockInventory *ld_block_inventory(const char *whole_disk)
+{
+    LdBlockInventory *view = calloc(1u, sizeof *view);
+    if (!view) return NULL;
+    char root[PATH_MAX] = "/sys/class/block";
+    LdBlockNode item;
+    dev_t parent = 0;
+    if (whole_disk) {
+        if (!ld_node_from_sysfs(whole_disk, 0, &item) || item.parent != item.number ||
+            !item.disk.whole_disk || !ld_add_node(view, &item) ||
+            !ld_resolve_sysfs_device(item.number, root, sizeof root)) goto fail;
+        parent = item.number;
+    }
+    DIR *dir = opendir(root);
+    if (!dir) goto fail;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) {
+            int err = errno;
+            if (closedir(dir) || err) goto fail;
+            break;
+        }
+        const char *name = entry->d_name;
+        if (name[0] == '.') continue;
+        dev_t expected = 0;
+        if (whole_disk) {
+            char attr[PATH_MAX];
+            int length = snprintf(attr, sizeof attr, "%s/%s/partition", root, name);
+            if (length < 0 || (size_t)length >= sizeof attr) goto scan_error;
+            if (access(attr, F_OK)) {
+                if (errno == ENOENT || errno == ENOTDIR) continue;
+                goto scan_error;
+            }
+            length = snprintf(attr, sizeof attr, "%s/%s/dev", root, name);
+            if (length < 0 || (size_t)length >= sizeof attr ||
+                !ld_read_sysfs_device(attr, &expected)) goto scan_error;
+        }
+        char path[272];
+        int length = snprintf(path, sizeof path, "/dev/%s", name);
+        if (length < 0 || (size_t)length >= sizeof path ||
+            !ld_node_from_sysfs(path, expected, &item)) {
+            if (whole_disk) goto scan_error;
+            continue;
+        }
+        if (whole_disk) {
+            if (item.parent != parent || item.number == parent) goto scan_error;
+        } else {
+            item.system_use = true;
+            if (item.parent == item.number &&
+                ld_block_device_has_system_use(path, &item.system_use))
+                item.system_use = true;
+            /* Discovery is advisory. Avoid the fatal writer policy while
+             * removable devices are disappearing during a desktop refresh. */
+            item.mounted = true;
+        }
+        if (!ld_add_node(view, &item)) goto scan_error;
+    }
+    for (size_t i = 0; i < view->count; ++i)
+        for (size_t j = 0; j < view->count; ++j)
+            if (i != j && view->nodes[j].parent == view->nodes[i].number)
+                view->nodes[i].leaf = false;
+    if (!whole_disk) {
+        FILE *mounts = fopen("/proc/self/mountinfo", "r");
+        if (mounts) {
+            char *line = NULL;
+            size_t cap = 0;
+            for (size_t i = 0; i < view->count; ++i) view->nodes[i].mounted = false;
+            while (getline(&line, &cap, mounts) >= 0) {
+                unsigned a, b;
+                if (sscanf(line, "%*s %*s %u:%u", &a, &b) != 2) break;
+                dev_t number = makedev(a, b);
+                const char *suffix = strstr(line, " - ");
+                char source[PATH_MAX];
+                struct stat st;
+                dev_t mapped = 0;
+                if (suffix && sscanf(suffix + 3, "%*s %4095s", source) == 1 &&
+                    !stat(source, &st) && S_ISBLK(st.st_mode)) mapped = st.st_rdev;
+                for (size_t i = 0; i < view->count; ++i)
+                    if (view->nodes[i].number == number || view->nodes[i].number == mapped)
+                        view->nodes[i].mounted = true;
+            }
+            if (!feof(mounts) || ferror(mounts))
+                for (size_t i = 0; i < view->count; ++i) view->nodes[i].mounted = true;
+            free(line);
+            fclose(mounts);
+        }
+    }
+    if (view->count > 1u)
+        qsort(view->nodes, view->count, sizeof *view->nodes, ld_node_compare);
+    return view;
+scan_error:
+    (void)closedir(dir);
+fail:
+    ld_block_inventory_free(view);
+    return NULL;
+}

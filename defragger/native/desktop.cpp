@@ -8,6 +8,7 @@
 
 extern "C" {
 #include "version.h"
+#include "ld_device.h"
 #include <infiltratr/design.h>
 }
 
@@ -953,7 +954,7 @@ public:
         }
         if (analysis_transport_) analysis_transport_->shutdown();
         if (discovery_) {
-            g_subprocess_force_exit(discovery_);
+            g_cancellable_cancel(discovery_);
             g_object_unref(discovery_);
         }
         if (probe_) {
@@ -985,7 +986,7 @@ private:
     Json map_data_;
     std::unique_ptr<defragger::PrivilegedHelperTransport> helper_transport_;
     std::unique_ptr<defragger::LocalAnalysisTransport> analysis_transport_;
-    GSubprocess* discovery_ = nullptr;
+    GCancellable* discovery_ = nullptr;
     GSubprocess* probe_ = nullptr;
     std::string refresh_selected_path_, pending_image_path_;
     bool helper_ready_ = false, busy_ = false, stopping_ = false, closing_ = false;
@@ -1298,7 +1299,7 @@ private:
         }
         if (self->discovering_ || self->probing_) {
             self->closing_ = true;
-            if (self->discovery_) g_subprocess_force_exit(self->discovery_);
+            if (self->discovery_) g_cancellable_cancel(self->discovery_);
             if (self->probe_) g_subprocess_send_signal(self->probe_, SIGTERM);
             return TRUE;
         }
@@ -1503,32 +1504,33 @@ private:
     void refresh() {
         if (busy_ || discovering_ || probing_) return;
         refresh_selected_path_ = current() ? current()->path : "";
-        const char* argv[] = {"lsblk", "--json", "--bytes", "--output",
-            "NAME,PATH,TYPE,FSTYPE,FSVER,LABEL,PARTLABEL,UUID,PARTUUID,SERIAL,WWN,START,SIZE,MOUNTPOINTS,RM,RO,MODEL,TRAN", nullptr};
-        GError* failure = nullptr;
-        discovery_ = g_subprocess_newv(argv, static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE), &failure);
-        if (!discovery_) {
-            std::string detail = failure ? failure->message : "unable to start lsblk";
-            if (failure) g_error_free(failure);
-            error("Unable to discover volumes", detail);
-            return;
-        }
+        discovery_ = g_cancellable_new();
         discovering_ = true;
         update();
-        g_subprocess_communicate_utf8_async(discovery_, nullptr, nullptr,
-            [](GObject* source, GAsyncResult* result, gpointer data) {
+        GTask* scan = g_task_new(nullptr, discovery_,
+            [](GObject*, GAsyncResult* result, gpointer data) {
                 auto* self = static_cast<Desktop*>(data);
-                gchar* out = nullptr;
-                gchar* err = nullptr;
                 GError* callback_error = nullptr;
-                const bool received = g_subprocess_communicate_utf8_finish(G_SUBPROCESS(source), result, &out, &err, &callback_error);
-                const int code = received && g_subprocess_get_if_exited(self->discovery_) ? g_subprocess_get_exit_status(self->discovery_) : 127;
-                std::string detail = callback_error ? callback_error->message : (err ? err : "");
+                std::unique_ptr<LdBlockInventory, decltype(&ld_block_inventory_free)> view(
+                    static_cast<LdBlockInventory*>(g_task_propagate_pointer(G_TASK(result), &callback_error)),
+                    ld_block_inventory_free);
                 try {
-                    if (code != 0) throw std::runtime_error(detail.empty() ? "lsblk failed" : detail);
+                    if (!view) throw std::runtime_error(callback_error ? callback_error->message : "Disk scan failed");
+                    Json::Array nodes;
+                    for (std::size_t i = 0; i < view->count; ++i) {
+                        const auto& node = view->nodes[i];
+                        if (!node.leaf) continue;
+                        nodes.emplace_back(Json::Object{
+                            {"path", node.path}, {"size", Json::unsigned_integer(node.bytes)},
+                            {"start", Json::unsigned_integer(node.start)}, {"ro", node.disk.read_only},
+                            {"label", node.label}, {"partlabel", node.partlabel},
+                            {"uuid", node.uuid}, {"partuuid", node.partuuid},
+                            {"serial", node.disk.serial}, {"wwn", node.disk.wwn},
+                            {"fstype", node.filesystem}, {"mountpoints", node.mounted ? "mounted" : ""}});
+                    }
                     std::vector<DesktopVolume> images;
                     for (const auto& volume : self->volumes_) if (volume.image) images.push_back(volume);
-                    auto discovered = defragger::desktop_discover(Json::parse(out ? out : ""));
+                    auto discovered = defragger::desktop_discover(Json::Object{{"blockdevices", std::move(nodes)}});
                     discovered.insert(discovered.end(), images.begin(), images.end());
                     self->volumes_ = std::move(discovered);
                     gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(self->volumes_widget_));
@@ -1545,14 +1547,22 @@ private:
                     if (!self->closing_) self->error("Unable to discover volumes", ex.what());
                 }
                 if (callback_error) g_error_free(callback_error);
-                g_free(out);
-                g_free(err);
                 g_object_unref(self->discovery_);
                 self->discovery_ = nullptr;
                 self->discovering_ = false;
                 self->update();
                 self->maybe_finish_close();
             }, this);
+        g_task_run_in_thread(scan, [](GTask* task, gpointer, gpointer, GCancellable*) {
+            if (g_task_return_error_if_cancelled(task)) return;
+            auto* view = ld_block_inventory(nullptr);
+            if (view) g_task_return_pointer(task, view, [](gpointer p) {
+                ld_block_inventory_free(static_cast<LdBlockInventory*>(p));
+            });
+            else g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED,
+                                         "Cannot read the kernel block device inventory");
+        });
+        g_object_unref(scan);
     }
     void open_image() {
         if (busy_ || discovering_ || probing_) return;

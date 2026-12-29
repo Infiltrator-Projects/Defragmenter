@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "test_media.h"
+#include "ld_device.h"
 #include "infiltratr/core.h"
 
 #include <gtk/gtk.h>
@@ -58,7 +59,6 @@ typedef struct {
     GPid child_pid;
     GIOChannel *stdout_channel;
     GIOChannel *stderr_channel;
-    GSubprocess *device_discovery;
     GCancellable *device_discovery_cancel;
     guint stdout_watch;
     guint stderr_watch;
@@ -73,35 +73,6 @@ typedef struct {
 
 static void refresh_selected_filesystem(LdtmApp *app);
 static void update_result_summary(LdtmApp *app);
-
-static char *pair_value(const char *line, const char *key)
-{
-    char *needle = g_strdup_printf("%s=\"", key);
-    const char *found = strstr(line, needle);
-    const char *cursor;
-    GString *value;
-    g_free(needle);
-    if (found == NULL) return g_strdup("");
-    cursor = strchr(found, '"');
-    if (cursor == NULL) return g_strdup("");
-    ++cursor;
-    value = g_string_new(NULL);
-    while (*cursor != '\0' && *cursor != '"') {
-        unsigned char decoded = 0U;
-        if (cursor[0] == '\\' && cursor[1] == 'x' &&
-            cursor[2] != '\0' && cursor[3] != '\0' &&
-            ldtm_decode_hex_byte(cursor[2], cursor[3], &decoded)) {
-            g_string_append_c(value, (char)decoded);
-            cursor += 4;
-        } else if (cursor[0] == '\\' && cursor[1] != '\0') {
-            g_string_append_c(value, cursor[1]);
-            cursor += 2;
-        } else {
-            g_string_append_c(value, *cursor++);
-        }
-    }
-    return g_string_free(value, FALSE);
-}
 
 static void show_message(GtkWindow *parent, GtkMessageType type,
                          const char *primary, const char *secondary)
@@ -778,31 +749,22 @@ static void device_changed(GtkComboBox *combo, gpointer user_data)
     reset_filesystem_rows(app);
 }
 
-static void populate_devices(LdtmApp *app, const gchar *stdout_text)
+static void populate_devices(LdtmApp *app, const LdBlockInventory *view)
 {
-    gchar **lines = g_strsplit(stdout_text != NULL ? stdout_text : "", "\n", -1);
     gint first_safe = -1, row = 0;
     gtk_list_store_clear(app->device_store);
-    for (guint index = 0U; lines[index] != NULL; ++index) {
-        char *path = NULL, *size_text = NULL, *model = NULL, *serial = NULL;
-        char *wwn = NULL, *transport = NULL, *rm_text = NULL, *ro_text = NULL;
-        uint64_t bytes = 0U, removable_value = 0U, readonly_value = 0U;
-        gboolean system_disk, field_media, enough, stable_identity, safe;
+    for (size_t index = 0; index < view->count; ++index) {
+        const LdBlockNode *node = &view->nodes[index];
+        if (node->number != node->parent || !node->disk.whole_disk) continue;
+        const char *path = node->path, *model = node->disk.model;
+        const char *serial = node->disk.serial, *wwn = node->disk.wwn;
+        const char *transport = node->disk.transport;
+        uint64_t bytes = node->bytes;
+        unsigned removable_value = node->disk.removable ? 1U : 0U;
+        unsigned readonly_value = node->disk.read_only ? 1U : 0U;
+        gboolean system_disk = node->system_use, field_media, enough, stable_identity, safe;
         char *display = NULL, *summary = NULL;
         GtkTreeIter iter;
-        if (*lines[index] == '\0') continue;
-        path = pair_value(lines[index], "PATH");
-        size_text = pair_value(lines[index], "SIZE");
-        model = pair_value(lines[index], "MODEL");
-        serial = pair_value(lines[index], "SERIAL");
-        wwn = pair_value(lines[index], "WWN");
-        transport = pair_value(lines[index], "TRAN");
-        rm_text = pair_value(lines[index], "RM");
-        ro_text = pair_value(lines[index], "RO");
-        if (!infiltratr_parse_u64(size_text, 10U, &bytes) ||
-            !infiltratr_parse_u64_range(rm_text, 10U, 0U, 1U, &removable_value) ||
-            !infiltratr_parse_u64_range(ro_text, 10U, 0U, 1U, &readonly_value)) goto cleanup_line;
-        system_disk = ldtm_is_system_disk(path) != 0;
         field_media = ldtm_transport_is_field_media((int)removable_value, transport) != 0;
         enough = bytes >= ldtm_required_capacity_bytes();
         stable_identity = *serial != '\0' || *wwn != '\0';
@@ -831,36 +793,43 @@ static void populate_devices(LdtmApp *app, const gchar *stdout_text)
                            LDTM_DEVICE_COL_SUMMARY, summary, -1);
         if (safe && first_safe < 0) first_safe = row;
         ++row;
-cleanup_line:
-        g_free(summary); g_free(display); g_free(ro_text); g_free(rm_text);
-        g_free(transport); g_free(wwn); g_free(serial); g_free(model);
-        g_free(size_text); g_free(path);
+        g_free(summary);
+        g_free(display);
     }
-    g_strfreev(lines);
     if (first_safe >= 0) gtk_combo_box_set_active(app->device_combo, first_safe);
     else if (row > 0) gtk_combo_box_set_active(app->device_combo, 0);
     else gtk_label_set_text(GTK_LABEL(app->device_summary), "No physical disks found.");
 }
 
+static void release_device_view(gpointer view)
+{
+    ld_block_inventory_free(view);
+}
+
+static void scan_devices(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
+{
+    (void)source; (void)data; (void)cancel;
+    if (g_task_return_error_if_cancelled(task)) return;
+    LdBlockInventory *view = ld_block_inventory(NULL);
+    if (view) g_task_return_pointer(task, view, release_device_view);
+    else g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED,
+                                 "Cannot read the kernel block device inventory");
+}
+
 static void refresh_devices_finished(GObject *source, GAsyncResult *result, gpointer user_data)
 {
-    LdtmApp *app = (LdtmApp *)user_data;
-    gchar *stdout_text = NULL, *stderr_text = NULL;
+    (void)source;
+    LdtmApp *app = user_data;
     GError *error = NULL;
-    const gboolean received = g_subprocess_communicate_utf8_finish(
-        G_SUBPROCESS(source), result, &stdout_text, &stderr_text, &error);
-    const gboolean exited = received && g_subprocess_get_if_exited(G_SUBPROCESS(source));
-    const gint exit_status = exited ? g_subprocess_get_exit_status(G_SUBPROCESS(source)) : 127;
+    LdBlockInventory *view = g_task_propagate_pointer(G_TASK(result), &error);
     if (!app->shutting_down) {
-        if (!received || exit_status != 0) {
-            const char *detail = error != NULL ? error->message :
-                (stderr_text != NULL && *stderr_text != '\0' ? stderr_text : "lsblk did not complete successfully");
-            show_message(GTK_WINDOW(app->window), GTK_MESSAGE_ERROR,
-                         "Could not enumerate physical disks", detail);
-        } else populate_devices(app, stdout_text);
+        if (view) populate_devices(app, view);
+        else show_message(GTK_WINDOW(app->window), GTK_MESSAGE_ERROR,
+                          "Could not enumerate physical disks",
+                          error ? error->message : "Disk discovery failed");
     }
-    g_clear_error(&error); g_free(stdout_text); g_free(stderr_text);
-    if (app->device_discovery != NULL) { g_object_unref(app->device_discovery); app->device_discovery = NULL; }
+    ld_block_inventory_free(view);
+    g_clear_error(&error);
     if (app->device_discovery_cancel != NULL) { g_object_unref(app->device_discovery_cancel); app->device_discovery_cancel = NULL; }
     app->discovering_devices = FALSE;
     if (!app->shutting_down) {
@@ -871,19 +840,7 @@ static void refresh_devices_finished(GObject *source, GAsyncResult *result, gpoi
 
 static void refresh_devices(LdtmApp *app)
 {
-    const gchar *argv[] = { "lsblk", "-d", "-b", "-n", "-P", "-o",
-                            "PATH,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO", NULL };
-    GError *error = NULL;
     if (app->worker_running || app->discovering_devices || app->shutting_down) return;
-    app->device_discovery = g_subprocess_newv(
-        argv, (GSubprocessFlags)(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE), &error);
-    if (app->device_discovery == NULL) {
-        show_message(GTK_WINDOW(app->window), GTK_MESSAGE_ERROR,
-                     "Could not enumerate physical disks",
-                     error != NULL ? error->message : "Could not start lsblk");
-        g_clear_error(&error);
-        return;
-    }
     app->device_discovery_cancel = g_cancellable_new();
     app->discovering_devices = TRUE;
     gtk_list_store_clear(app->device_store);
@@ -891,8 +848,9 @@ static void refresh_devices(LdtmApp *app)
     gtk_label_set_text(GTK_LABEL(app->device_badge), "●  Scanning…");
     gtk_label_set_text(GTK_LABEL(app->operation_summary), "Refreshing physical disk list…");
     update_interaction_controls(app);
-    g_subprocess_communicate_utf8_async(app->device_discovery, NULL,
-        app->device_discovery_cancel, refresh_devices_finished, app);
+    GTask *scan = g_task_new(NULL, app->device_discovery_cancel, refresh_devices_finished, app);
+    g_task_run_in_thread(scan, scan_devices);
+    g_object_unref(scan);
 }
 
 static void refresh_clicked(GtkButton *button, gpointer user_data)
@@ -1265,7 +1223,6 @@ static void window_destroyed(GtkWidget *widget, gpointer user_data)
     (void)widget;
     app->shutting_down = TRUE;
     if (app->device_discovery_cancel != NULL) g_cancellable_cancel(app->device_discovery_cancel);
-    if (app->device_discovery != NULL) g_subprocess_force_exit(app->device_discovery);
     if (app->child_pid != 0) (void)kill(app->child_pid, SIGTERM);
     gtk_main_quit();
 }
@@ -1531,8 +1488,6 @@ static void finish_gui(LdtmApp *app)
     }
     if (app->device_discovery_cancel != NULL)
         g_cancellable_cancel(app->device_discovery_cancel);
-    if (app->device_discovery != NULL)
-        g_subprocess_force_exit(app->device_discovery);
     while (app->discovering_devices)
         g_main_context_iteration(NULL, TRUE);
     g_clear_object(&app->filesystem_store);

@@ -2,6 +2,7 @@
 #ifndef LD_DEVICE_H
 #define LD_DEVICE_H
 
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -46,6 +47,29 @@ typedef struct {
     char transport[32];
 } LdBlockDeviceInfo;
 
+/* Kernel partition coordinates use units of 512 bytes, even on 4K media.
+ * A device number, parent and range, never a guessed name, bind the view.
+ * Discovery hints are optional and are never authority for a write. */
+typedef struct {
+    char path[272], label[256], uuid[80], filesystem[80];
+    char partlabel[256], partuuid[80];
+    dev_t number, parent;
+    uint64_t start, bytes;
+    bool leaf, mounted, system_use;
+    LdBlockDeviceInfo disk;
+} LdBlockNode;
+
+typedef struct {
+    size_t count;
+    LdBlockNode *nodes;
+} LdBlockInventory;
+
+/* An explicit whole disk constrains the walk to that disk and its direct
+ * children. In that mode any missing device node invalidates the snapshot.
+ * The caller releases successful results with ld_block_inventory_free. */
+LdBlockInventory *ld_block_inventory(const char *whole_disk);
+void ld_block_inventory_free(LdBlockInventory *inventory);
+
 /* True when this block node, an overlapping parent/child, or a storage mapping
  * that covers it is mounted in the current namespace.
  */
@@ -55,7 +79,7 @@ bool ld_path_is_mounted(const char *path);
 /*
  * Native block-device metadata used by destructive target selection.  These
  * functions read the opened device/sysfs/procfs directly; callers do not need
- * to parse lsblk/findmnt output.  System-use detection excludes ordinary
+ * to parse external command output.  System-use detection excludes ordinary
  * removable-media mount roots (/mnt, /media, /run/media) but includes active
  * swap and every other mounted relation of the selected whole disk.
  */
