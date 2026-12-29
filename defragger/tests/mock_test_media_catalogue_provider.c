@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Test-only unknown provider: real format profile and minimal namespace-free
  * test signature. Never installed or used as a production filesystem. */
+#include <infiltratr/filesystem_partition_provider_v2.h>
 #include <infiltratr/filesystem_module_v2.h>
 #include <string.h>
 #ifndef TEST_CATALOGUE_ID
@@ -43,7 +44,7 @@ static const IfsFsGroupHeaderV2 *group(uint32_t id,uint32_t lo,uint32_t hi)
     if(id==IFS_FS_GROUP_FORMAT_PROFILE)return &profiles.header;
     return NULL;
 }
-static const IfsFsModuleApiV2 api={.abi_version=2,.structure_bytes=sizeof api,.format_id=TEST_CATALOGUE_ID,
+static const IfsPartitionModuleV2 api={{.abi_version=2,.structure_bytes=sizeof api,.format_id=TEST_CATALOGUE_ID,
     .runtime_profiles=IFS_FS_PROFILE_HOSTED,.group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|
-        IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE),.query_group=group};
-__attribute__((visibility("default")))const IfsFsModuleApiV2 *infiltrator_filesystem_api_v2(void){return &api;}
+        IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE),.query_group=group}, IFS_PARTITION_PROVIDER_V2};
+__attribute__((visibility("default")))const IfsFsModuleApiV2 *infiltrator_filesystem_api_v2(void){return &api.base;}

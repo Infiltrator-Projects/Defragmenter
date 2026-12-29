@@ -61,3 +61,16 @@ Only `/Programs/defragmenter` and `/Programs/defragmenter-test-media` are user-l
 For safety requirements and release qualification, read [Architecture](../docs/ARCHITECTURE.md) and [Validation](../docs/VALIDATION.md).
 
 Test Media repair: only creation-capable Common V2 providers enter the partition layout; installed but incomplete providers are reported separately. Build formats, populates and verifies the selected physical disk directly. Qualify Engines also operates on the selected test disk. Disposable image corpus, mutation and recovery fixtures are development-only and are not compiled into the installed worker. Valid differing logical and physical sectors are accepted. The provider still receives actual device geometry. Disposable image qualification is not physical power-loss certification. Use `defragmenter-test-media --check-providers` for exact readiness. Randomized native format options and a whole-disk single-format layout remain outside this correction.
+
+### Partitioning a confirmed test disk
+
+The desktop and Test Media enumerate kernel block nodes directly. Every selected
+driver must plan its own slot through the optional Common V2 partition interface.
+The first selected driver creates and verifies the mixed partition table once.
+A missing operation fails preparation before unmount. Older drivers remain
+readable. The worker retains the exclusive disk descriptor across both table
+writes and flushes, asks the kernel to reread the result, and verifies every
+child device against the planned label, parent, byte offset and length. A failed
+write or refresh stops the run without trying another writer. No formatter
+starts after a partial table write. Each partition is then formatted by its
+selected driver's volume interface. Display units are binary KB, MB and GB.

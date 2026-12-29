@@ -20,7 +20,8 @@
 #include <limits.h>
 #include <linux/fs.h>
 #include <openssl/evp.h>
-#include <poll.h>
+#include <sys/file.h>
+#include <sys/random.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -38,9 +39,7 @@
 
 #define LDTM_HASH_HEX 65U
 #define LDTM_LINE_MAX 4096U
-#define LDTM_CAPTURE_MAX (8U * 1024U * 1024U)
 #define LDTM_PROCESS_TIMEOUT_MS UINT64_C(600000)
-#define LDTM_PROCESS_POLL_MS 100
 
 typedef struct {
     char path[PATH_MAX];
@@ -69,6 +68,7 @@ static void emit_status(const char *filesystem, const char *status, const char *
     fflush(stdout);
 }
 
+#ifdef LDTM_DEVELOPMENT_FIXTURES
 static int monotonic_millis(uint64_t *value)
 {
     struct timespec now;
@@ -135,273 +135,7 @@ static int wait_child_until(pid_t child, int *status, uint64_t started_ms)
     }
 }
 
-static int run_process(const char *const argv[], const char *stdin_text, int quiet)
-{
-    int input_pipe[2] = {-1, -1};
-    pid_t child;
-    int status = 0;
-    char program[PATH_MAX];
-    uint64_t started_ms = 0U;
-
-    if (argv == NULL || argv[0] == NULL ||
-        ldtm_resolve_program(argv[0], program, sizeof(program)) != 0)
-        return -1;
-    if (monotonic_millis(&started_ms) != 0)
-        return -1;
-
-    if (!quiet) {
-        size_t index = 0U;
-        fputs("+", stdout);
-        while (argv[index] != NULL) {
-            printf(" %s", argv[index]);
-            ++index;
-        }
-        fputc('\n', stdout);
-        fflush(stdout);
-    }
-
-    if (stdin_text != NULL && pipe(input_pipe) != 0)
-        return -1;
-    child = fork();
-    if (child < 0) {
-        if (input_pipe[0] >= 0) {
-            (void)close(input_pipe[0]);
-            (void)close(input_pipe[1]);
-        }
-        return -1;
-    }
-    if (child == 0) {
-        if (setpgid(0, 0) != 0)
-            _exit(126);
-        if (stdin_text != NULL) {
-            (void)close(input_pipe[1]);
-            if (dup2(input_pipe[0], STDIN_FILENO) < 0)
-                _exit(126);
-            (void)close(input_pipe[0]);
-        }
-        execv(program, (char *const *)argv);
-        _exit(errno == ENOENT ? 127 : 126);
-    }
-
-    (void)setpgid(child, child);
-    if (stdin_text != NULL) {
-        const size_t length = strlen(stdin_text);
-        (void)close(input_pipe[0]);
-        if (infiltratr_write_full(input_pipe[1], stdin_text, length) != 0) {
-            const int failure = errno;
-            (void)close(input_pipe[1]);
-            terminate_child_process_group(child);
-            reap_child(child, &status);
-            errno = failure;
-            return -1;
-        }
-        (void)close(input_pipe[1]);
-    }
-
-    if (wait_child_until(child, &status, started_ms) != 0) {
-        if (errno == ETIMEDOUT)
-            (void)fprintf(stderr,
-                          "test-media: command timed out after 600 seconds: %s\n",
-                          argv[0]);
-        return -1;
-    }
-    if (!WIFEXITED(status)) {
-        errno = ECHILD;
-        return -1;
-    }
-    if (WEXITSTATUS(status) != 0 && !quiet)
-        (void)fprintf(stderr, "test-media: command failed (%d): %s\n",
-                      WEXITSTATUS(status), argv[0]);
-    return WEXITSTATUS(status);
-}
-
-static int capture_process(const char *const argv[], char **output)
-{
-    int output_pipe[2];
-    pid_t child;
-    int status = 0;
-    size_t capacity = 0U;
-    size_t used = 0U;
-    char *buffer = NULL;
-    char program[PATH_MAX];
-    uint64_t started_ms = 0U;
-
-    if (output == NULL || argv == NULL || argv[0] == NULL ||
-        ldtm_resolve_program(argv[0], program, sizeof(program)) != 0)
-        return -1;
-    *output = NULL;
-    if (monotonic_millis(&started_ms) != 0)
-        return -1;
-    if (pipe(output_pipe) != 0)
-        return -1;
-
-    child = fork();
-    if (child < 0) {
-        (void)close(output_pipe[0]);
-        (void)close(output_pipe[1]);
-        return -1;
-    }
-    if (child == 0) {
-        if (setpgid(0, 0) != 0)
-            _exit(126);
-        (void)close(output_pipe[0]);
-        if (dup2(output_pipe[1], STDOUT_FILENO) < 0)
-            _exit(126);
-        (void)close(output_pipe[1]);
-        execv(program, (char *const *)argv);
-        _exit(errno == ENOENT ? 127 : 126);
-    }
-
-    (void)setpgid(child, child);
-    (void)close(output_pipe[1]);
-
-    const int current_flags = fcntl(output_pipe[0], F_GETFL);
-    if (current_flags < 0 ||
-        fcntl(output_pipe[0], F_SETFL, current_flags | O_NONBLOCK) != 0) {
-        const int failure = errno;
-        (void)close(output_pipe[0]);
-        terminate_child_process_group(child);
-        reap_child(child, &status);
-        errno = failure;
-        return -1;
-    }
-
-    if (!infiltratr_array_reserve((void **)&buffer, &capacity, 1U,
-                                  4096U, 4096U)) {
-        (void)close(output_pipe[0]);
-        terminate_child_process_group(child);
-        reap_child(child, &status);
-        return -1;
-    }
-
-    bool eof = false;
-    while (!eof) {
-        if (used == LDTM_CAPTURE_MAX) {
-            unsigned char extra = 0U;
-            const ssize_t probe = read(output_pipe[0], &extra, 1U);
-            if (probe == 0) {
-                eof = true;
-                break;
-            }
-            if (probe < 0 &&
-                (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
-                /* No extra byte is currently buffered; poll drives progress. */
-            } else {
-                const int failure = probe < 0 ? errno : EOVERFLOW;
-                free(buffer);
-                (void)close(output_pipe[0]);
-                terminate_child_process_group(child);
-                reap_child(child, &status);
-                errno = failure;
-                return -1;
-            }
-        } else {
-            const size_t remaining_limit = LDTM_CAPTURE_MAX - used;
-            if (capacity - used < 2048U) {
-                size_t required = 0U;
-                const size_t wanted = remaining_limit < 2048U
-                    ? remaining_limit + 1U : 2049U;
-                if (!infiltratr_size_add_checked(used, wanted, &required) ||
-                    required > LDTM_CAPTURE_MAX + 1U ||
-                    !infiltratr_array_reserve((void **)&buffer, &capacity, 1U,
-                                              required, 4096U)) {
-                    free(buffer);
-                    (void)close(output_pipe[0]);
-                    terminate_child_process_group(child);
-                    reap_child(child, &status);
-                    return -1;
-                }
-            }
-
-            size_t readable = capacity - used - 1U;
-            if (readable > remaining_limit)
-                readable = remaining_limit;
-            const ssize_t got = read(output_pipe[0], buffer + used, readable);
-            if (got > 0) {
-                used += (size_t)got;
-                continue;
-            }
-            if (got == 0) {
-                eof = true;
-                break;
-            }
-            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
-                const int failure = errno;
-                free(buffer);
-                (void)close(output_pipe[0]);
-                terminate_child_process_group(child);
-                reap_child(child, &status);
-                errno = failure;
-                return -1;
-            }
-        }
-
-        uint64_t now_ms = 0U;
-        if (monotonic_millis(&now_ms) != 0) {
-            const int failure = errno;
-            free(buffer);
-            (void)close(output_pipe[0]);
-            terminate_child_process_group(child);
-            reap_child(child, &status);
-            errno = failure;
-            return -1;
-        }
-        if (now_ms - started_ms >= LDTM_PROCESS_TIMEOUT_MS) {
-            free(buffer);
-            (void)close(output_pipe[0]);
-            terminate_child_process_group(child);
-            reap_child(child, &status);
-            errno = ETIMEDOUT;
-            (void)fprintf(stderr,
-                          "test-media: command timed out after 600 seconds: %s\n",
-                          argv[0]);
-            return -1;
-        }
-
-        struct pollfd descriptor = {
-            .fd = output_pipe[0],
-            .events = POLLIN | POLLHUP,
-            .revents = 0
-        };
-        int poll_result;
-        do {
-            poll_result = poll(&descriptor, (nfds_t)1, LDTM_PROCESS_POLL_MS);
-        } while (poll_result < 0 && errno == EINTR);
-        if (poll_result < 0) {
-            const int failure = errno;
-            free(buffer);
-            (void)close(output_pipe[0]);
-            terminate_child_process_group(child);
-            reap_child(child, &status);
-            errno = failure;
-            return -1;
-        }
-    }
-
-    (void)close(output_pipe[0]);
-    if (wait_child_until(child, &status, started_ms) != 0) {
-        const int failure = errno;
-        free(buffer);
-        if (failure == ETIMEDOUT)
-            (void)fprintf(stderr,
-                          "test-media: command timed out after 600 seconds: %s\n",
-                          argv[0]);
-        errno = failure;
-        return -1;
-    }
-
-    buffer[used] = '\0';
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        if (WIFEXITED(status))
-            (void)fprintf(stderr, "test-media: command failed (%d): %s\n",
-                          WEXITSTATUS(status), argv[0]);
-        free(buffer);
-        errno = EIO;
-        return -1;
-    }
-    *output = buffer;
-    return 0;
-}
+#endif
 
 static int require_fragmentation_state(const LdtmFilesystemSpec *spec,
                                        const char *partition,
@@ -448,34 +182,6 @@ static int require_fragmentation_state(const LdtmFilesystemSpec *spec,
     (void)snprintf(detail,detail_capacity,
         "Common V2 corpus bytes verified; %u large files fragmented",fragmented);
     return 0;
-}
-
-static int extract_pair(const char *line, const char *key, char *value, size_t capacity) {
-    char needle[64];
-    const char *found;
-    const char *cursor;
-    size_t used = 0U;
-    if (line == NULL || key == NULL || value == NULL || capacity == 0U) return 0;
-    if (snprintf(needle, sizeof(needle), "%s=\"", key) <= 0) return 0;
-    found = strstr(line, needle);
-    if (found == NULL) return 0;
-    cursor = found + strlen(needle);
-    while (*cursor != '\0' && *cursor != '"' && used + 1U < capacity) {
-        unsigned char decoded = 0U;
-        if (cursor[0] == '\\' && cursor[1] == 'x' &&
-            cursor[2] != '\0' && cursor[3] != '\0' &&
-            ldtm_decode_hex_byte(cursor[2], cursor[3], &decoded)) {
-            value[used++] = (char)decoded;
-            cursor += 4;
-        } else if (cursor[0] == '\\' && cursor[1] != '\0') {
-            value[used++] = cursor[1];
-            cursor += 2;
-        } else {
-            value[used++] = *cursor++;
-        }
-    }
-    value[used] = '\0';
-    return 1;
 }
 
 /*
@@ -763,34 +469,19 @@ static int ldtm_mountinfo_target(
 static int ldtm_selected_device_numbers(
     const char *device, LdtmMountedDevice *devices, size_t *count)
 {
-    const char *const argv[] = {
-        "lsblk", "-n", "-r", "-o", "MAJ:MIN", "--", device, NULL
-    };
-    char *output = NULL, *saveptr = NULL;
-    if (device == NULL || devices == NULL || count == NULL ||
-        capture_process(argv, &output) != 0)
+    if (!device || !devices || !count) return -1;
+    LdBlockInventory *view = ld_block_inventory(device);
+    if (!view || !view->count || view->count > LDTM_MAX_UNMOUNT_DEVICES) {
+        ld_block_inventory_free(view);
         return -1;
-    *count = 0U;
-    char *line = strtok_r(output, "\n", &saveptr);
-    while (line != NULL) {
-        unsigned int major_number = 0U, minor_number = 0U;
-        char extra;
-        infiltratr_trim(line);
-        if (sscanf(line, "%u:%u%c", &major_number, &minor_number, &extra) != 2 ||
-            *count >= LDTM_MAX_UNMOUNT_DEVICES) {
-            free(output);
-            return -1;
-        }
-        if (!ldtm_matches_device_number(
-                major_number, minor_number, devices, *count)) {
-            devices[*count].major_number = major_number;
-            devices[*count].minor_number = minor_number;
-            ++*count;
-        }
-        line = strtok_r(NULL, "\n", &saveptr);
     }
-    free(output);
-    return *count > 0U ? 0 : -1;
+    *count = view->count;
+    for (size_t i = 0; i < *count; ++i) {
+        devices[i].major_number = major(view->nodes[i].number);
+        devices[i].minor_number = minor(view->nodes[i].number);
+    }
+    ld_block_inventory_free(view);
+    return 0;
 }
 
 static int unmount_descendants(const char *device)
@@ -800,7 +491,7 @@ static int unmount_descendants(const char *device)
     if (ldtm_selected_device_numbers(device, devices, &count) != 0)
         return -1;
 
-    /* Re-read live mountinfo after each unmount. An old lsblk MOUNTPOINT
+    /* Re-read live mountinfo after each unmount. A previous mountpoint
      * snapshot can contain directories no longer mounted (the reported
      * LD_EXT3/LD_EXT4 regression), or now owned by another device. */
     unsigned int failures = 0U;
@@ -878,56 +569,56 @@ static int unmount_descendants(const char *device)
     return -1;
 }
 
-static int settle_partitions(const char *device, LdtmPartitionMap *map) {
-    const char *const partx_argv[] = {"partx", "-u", device, NULL};
-    const char *const udev_argv[] = {"udevadm", "settle", NULL};
-    unsigned int attempt;
+/* Verify and Qualify accept an existing disk, even after a catalogue
+ * change. A newly created disk additionally requires an exact bijection
+ * between the planned slots and the kernel's labels, starts and lengths. */
+static int collect_partitions(const char *device, LdtmPartitionMap *map,
+                              const IfsPartitionV2 *plan, dev_t expected)
+{
+    if (!device || !map) return -1;
+    memset(map, 0, sizeof *map);
+    LdBlockInventory *view = ld_block_inventory(device);
+    if (!view) return -1;
+    int result = -1;
+    for (size_t i = 0; i < view->count; ++i) {
+        const LdBlockNode *node = &view->nodes[i];
+        if (expected && node->parent != expected) goto done;
+        if (node->number == node->parent) continue;
+        if (!*node->partlabel || strlen(node->partlabel) >= sizeof map->items[0].label ||
+            map->count >= LDTM_SPEC_LIMIT) goto done;
+        for (size_t j = 0; j < map->count; ++j)
+            if (!strcmp(node->partlabel, map->items[j].label) ||
+                !strcmp(node->path, map->items[j].path)) goto done;
+        if (plan) {
+            size_t j = 0;
+            while (j < ldtm_spec_count() && strcmp(plan[j].name, node->partlabel)) ++j;
+            if (j == ldtm_spec_count() || node->start > UINT64_MAX / 512u ||
+                node->start * 512u != plan[j].offset || node->bytes != plan[j].bytes ||
+                node->disk.read_only) goto done;
+        }
+        LdtmPartition *item = &map->items[map->count++];
+        infiltratr_copy_string(item->path, sizeof item->path, node->path);
+        infiltratr_copy_string(item->label, sizeof item->label, node->partlabel);
+    }
+    if (map->count && (!plan || map->count == ldtm_spec_count())) result = 0;
+done:
+    ld_block_inventory_free(view);
+    return result;
+}
 
-    if (map == NULL || run_process(partx_argv, NULL, 0) != 0)
-        return -1;
-    if (ldtm_program_available("udevadm") &&
-        run_process(udev_argv, NULL, 0) != 0)
-        return -1;
+static int load_partition_map(const char *device, LdtmPartitionMap *map)
+{
+    return collect_partitions(device, map, NULL, 0);
+}
 
-    /*
-     * A fixed sleep is neither necessary nor sufficient.  Wait until the
-     * kernel view actually contains the complete labelled GPT layout, with a
-     * bounded five-second ceiling so a broken device can never hang the GUI.
-     */
-    for (attempt = 0U; attempt < 50U; ++attempt) {
-        if (load_partition_map(device, map) == 0 &&
-            map->count == ldtm_spec_count())
-            return 0;
+static int settle_partitions(const char *device, LdtmPartitionMap *map,
+                             const IfsPartitionV2 *plan, dev_t expected)
+{
+    for (unsigned attempt = 0; attempt < 50; ++attempt) {
+        if (!collect_partitions(device, map, plan, expected)) return 0;
         usleep(100000U);
     }
     return -1;
-}
-
-static int load_partition_map(const char *device, LdtmPartitionMap *map) {
-    const char *const argv[] = {"lsblk", "-n", "-p", "-P", "-o", "PATH,PARTLABEL", "--", device, NULL};
-    char *output = NULL;
-    char *line;
-    char *saveptr = NULL;
-    if (map == NULL) return -1;
-    memset(map, 0, sizeof(*map));
-    if (capture_process(argv, &output) != 0) return -1;
-    line = strtok_r(output, "\n", &saveptr);
-    while (line != NULL && map->count < LDTM_SPEC_LIMIT) {
-        char path[PATH_MAX] = "";
-        char label[64] = "";
-        if (extract_pair(line, "PATH", path, sizeof(path)) &&
-            extract_pair(line, "PARTLABEL", label, sizeof(label)) && *label != '\0') {
-            (void)snprintf(map->items[map->count].path,
-                           sizeof(map->items[map->count].path), "%s", path);
-            (void)snprintf(map->items[map->count].label,
-                           sizeof(map->items[map->count].label), "%s", label);
-            ++map->count;
-        }
-        line = strtok_r(NULL, "\n", &saveptr);
-    }
-    int complete=line==NULL;
-    free(output);
-    return complete&&map->count>0U?0:-1;
 }
 
 static const char *partition_for_label(const LdtmPartitionMap *map, const char *label) {
@@ -1486,13 +1177,121 @@ static int qualified_media_geometry(const char *canonical)
     return 0;
 }
 
+static int media_read(void *context, uint64_t offset, void *data, uint32_t len)
+{
+    const LdDevice *d = context;
+    if (!data || !len || offset > d->size_bytes || len > d->size_bytes - offset)
+        return -1;
+    return ld_pread_full(d->fd, data, len, offset) == (ssize_t)len ? 0 : -1;
+}
+
+static int media_write(void *context, uint64_t offset, const void *data, uint32_t len)
+{
+    const LdDevice *d = context;
+    if (!d->writable || !data || !len || offset > d->size_bytes || len > d->size_bytes - offset)
+        return -1;
+    return ld_pwrite_full(d->fd, data, len, offset) == (ssize_t)len ? 0 : -1;
+}
+
+static int media_flush(void *context)
+{
+    const LdDevice *d = context;
+    int rc;
+    do { rc = fsync(d->fd); } while (rc < 0 && errno == EINTR);
+    return rc;
+}
+
+static int media_random(void *unused, void *data, uint32_t bytes)
+{
+    (void)unused;
+    unsigned char *out = data;
+    while (bytes) {
+        ssize_t n = getrandom(out, bytes, 0);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return -1;
+        out += (size_t)n;
+        bytes -= (uint32_t)n;
+    }
+    return 0;
+}
+
+typedef struct {
+    dev_t device;
+    uint64_t capacity;
+    int sector, physical;
+    IfsPartitionV2 slots[LDTM_SPEC_LIMIT];
+} LdtmDiskPlan;
+
+static int plan_media(const char *path, LdtmDiskPlan *plan)
+{
+    LdDevice d;
+    if (ld_device_try_open(path, false, &d)) return -1;
+    plan->capacity = d.size_bytes;
+    plan->device = d.device_number;
+    int valid = d.is_block && !ioctl(d.fd, BLKSSZGET, &plan->sector) &&
+        !ioctl(d.fd, BLKPBSZGET, &plan->physical) && plan->sector > 0 &&
+        plan->physical >= plan->sector &&
+        ifs_partition_workspace_v2((uint32_t)plan->physical);
+    ld_device_close(&d);
+    if (!valid) return -1;
+    return ldtm_partition_plan(plan->capacity, (uint32_t)plan->sector,
+                               plan->slots, LDTM_SPEC_LIMIT);
+}
+
+static int commit_media(const char *path, const char *fingerprint, const LdtmDiskPlan *plan)
+{
+    /* ld_device_try_open holds O_EXCL across every transfer, including
+     * backup and primary readback. Rebind after unmount, checking the open
+     * descriptor as well as the path from the confirmation dialogue. */
+    LdDevice d;
+    if (ld_device_try_open(path, true, &d)) {
+        fprintf(stderr, "Cannot claim the confirmed disk exclusively: %s\n", strerror(errno));
+        return -1;
+    }
+    int rc = -1, logical = 0, physical = 0;
+    char current[LDTM_HASH_HEX];
+    struct stat st;
+    uint32_t work = ifs_partition_workspace_v2((uint32_t)plan->sector);
+    unsigned char *scratch = malloc(work);
+    if (!scratch || !work || !d.is_block || !d.writable ||
+        d.device_number != plan->device || d.size_bytes != plan->capacity ||
+        flock(d.fd, LOCK_EX | LOCK_NB) || ioctl(d.fd, BLKSSZGET, &logical) ||
+        ioctl(d.fd, BLKPBSZGET, &physical) || logical != plan->sector ||
+        physical != plan->physical || ldtm_device_fingerprint(path, current) ||
+        strcmp(current, fingerprint) || stat(path, &st) || !S_ISBLK(st.st_mode) ||
+        st.st_rdev != d.device_number || ld_device_number_is_mounted(d.device_number)) {
+        fputs("Cannot revalidate exclusive disk identity, geometry and mount state. No table written.\n", stderr);
+        goto done;
+    }
+    const IfsPartitionHostV2 host = {
+        .structure_bytes=sizeof host, .flags=IFS_PARTITION_V2_EXCLUSIVE,
+        .capacity=d.size_bytes, .sector=(uint32_t)logical, .physical_sector=(uint32_t)physical,
+        .context=&d, .read_at=media_read, .write_at=media_write,
+        .flush=media_flush, .random_bytes=media_random, .workspace=scratch, .workspace_bytes=work
+    };
+    if (ldtm_partition_create(&host, plan->slots, ldtm_spec_count()) != IFS_FS_OK) {
+        fputs("Driver could not create and verify the partition table. Disk may be partly changed. Formatting stopped.\n", stderr);
+        goto done;
+    }
+    if (ioctl(d.fd, BLKRRPART, 0) < 0) {
+        fprintf(stderr, "Table verified but kernel refresh failed: %s. No partitions formatted.\n",
+                strerror(errno));
+        goto done;
+    }
+    rc = 0;
+done:
+    free(scratch);
+    ld_device_close(&d);
+    return rc;
+}
+
 int ldtm_worker_prepare(const char *device, const char *confirmed_device,
                         const char *confirmed_fingerprint, const char *confirmed_catalogue) {
     char canonical[PATH_MAX];
     char confirmed[PATH_MAX];
     char current_fingerprint[LDTM_HASH_HEX];
     char safety[512];
-    char script[16384];
+    LdtmDiskPlan plan = {0};
     char actual_catalogue[65];
     char state_path[PATH_MAX];
     LdtmPartitionMap map;
@@ -1531,7 +1330,10 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
         fprintf(stderr, "%s\n", safety);
         return 2;
     }
-    if(qualified_media_geometry(canonical)!=0)return 2;
+    if (plan_media(canonical, &plan)) {
+        fputs("Installed drivers could not plan the confirmed layout. Disk untouched.\n", stderr);
+        return 2;
+    }
     printf("Safety check: %s\n", safety);
     fflush(stdout);
     /* No synthetic media: build directly on the confirmed sacrificial disk. */
@@ -1566,14 +1368,12 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
     }
     puts("LDTM_PHASE\tCreating partition table on selected disk");
     fflush(stdout);
-    if (ldtm_build_sfdisk_script(script, sizeof(script)) != 0) return 2;
-    {
-        const char *const argv[] = {"sfdisk", "--wipe", "never", "--wipe-partitions", "never", "--lock", canonical, NULL};
-        if (run_process(argv, script, 0) != 0) return 2;
-    }
+    if (commit_media(canonical, confirmed_fingerprint, &plan)) return 2;
     puts("LDTM_PHASE\tWaiting for new partitions");
     fflush(stdout);
-    if (settle_partitions(canonical, &map) != 0) {
+    if (settle_partitions(canonical, &map, plan.slots, plan.device) ||
+        ldtm_device_fingerprint(canonical, current_fingerprint) ||
+        strcmp(current_fingerprint, confirmed_fingerprint)) {
         fputs("New partition table did not settle into the complete labelled layout.\n",
               stderr);
         return 2;
@@ -1610,7 +1410,7 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
                 continue;
             }
             /* The desktop automounter can remount a previous filesystem as
-             * soon as sfdisk/udev has settled, even after the initial safety
+             * soon as the kernel publishes the new partitions, even after the initial safety
              * unmount. Never run a module formatter over a mounted
              * partition. Release only mounts on this already-confirmed,
              * sacrificial test disk; refuse if an open consumer prevents it.
@@ -1635,6 +1435,16 @@ int ldtm_worker_prepare(const char *device, const char *confirmed_device,
                     state, spec, "qualification-failed", spec->note);
                 failures++;
                 continue;
+            }
+            /* A desktop remount or a hot swap can happen during another
+             * provider's corpus. Recheck identity and the kernel mapping
+             * immediately before each individual exclusive format call. */
+            if (ldtm_device_fingerprint(canonical, current_fingerprint) ||
+                strcmp(current_fingerprint, confirmed_fingerprint) ||
+                collect_partitions(canonical, &map, plan.slots, plan.device) ||
+                !(partition = partition_for_label(&map, spec->label))) {
+                fputs("Confirmed disk or partition mapping changed. Stopping all remaining formats.\n", stderr);
+                goto cleanup;
             }
             filesystem_result = create_raw_and_populate(spec, partition, state);
             if (filesystem_result < 0)

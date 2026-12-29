@@ -3,6 +3,7 @@
 #define DEFRAGMENTER_TEST_MEDIA_H
 
 #include <stddef.h>
+#include <infiltratr/filesystem_partition_v2.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -64,13 +65,13 @@ uint32_t ldtm_profile_file_chunks(const LdtmFragmentProfile *profile, size_t fil
 uint64_t ldtm_profile_file_bytes(const LdtmFragmentProfile *profile, size_t file_index);
 uint64_t ldtm_profile_payload_bytes(const LdtmFragmentProfile *profile);
 uint64_t ldtm_target_payload_bytes(const LdtmFilesystemSpec *spec);
-int ldtm_build_sfdisk_script(char *buffer, size_t capacity);
+/* No partition operation is exported by the application. These calls only
+ * dispatch to providers in the confirmed, ordered catalogue. */
+int ldtm_partition_plan(uint64_t capacity, uint32_t sector, IfsPartitionV2 *slots, size_t limit);
+int ldtm_partition_create(const IfsPartitionHostV2 *host, const IfsPartitionV2 *slots, size_t count);
 int ldtm_transport_is_field_media(int removable, const char *transport);
-int ldtm_decode_hex_byte(char high, char low, unsigned char *value);
 const char *ldtm_creator_display_name(const LdtmFilesystemSpec *spec);
 int ldtm_required_modules_available(char *detail, size_t detail_capacity);
-int ldtm_resolve_program(const char *program, char *output, size_t output_capacity);
-int ldtm_program_available(const char *program);
 int ldtm_spec_creator_available(const LdtmFilesystemSpec *spec,
                                 char *detail, size_t detail_capacity);
 /* Legacy test fixture sector size; physical media uses verified device geometry. */

@@ -68,7 +68,6 @@ static int test_mmc_cid_identity_is_independent_of_udev(void)
 }
 
 int main(void) {
-    char script[8192];
     const LdtmFilesystemSpec *fat12 = ldtm_find_spec("fat12");
     const LdtmFilesystemSpec *fat16 = ldtm_find_spec("fat16");
     const LdtmFilesystemSpec *ofs = ldtm_find_spec("ofs");
@@ -87,8 +86,6 @@ int main(void) {
     LdtmFragmentProfile xfs_profile;
     LdtmFragmentProfile btrfs_profile;
     LdtmFragmentProfile zfs_profile;
-    size_t count = 0U;
-    const char *cursor;
 
     CHECK(ldtm_spec_count() == 48U);
     CHECK(ldtm_allocated_capacity_bytes() == (UINT64_C(86845) * LDTM_MIB + 180U * 1024U));
@@ -163,10 +160,7 @@ int main(void) {
     CHECK(sfs->size_mib == 2048U && pfs3->size_mib == 2048U);
     CHECK(zfs->size_mib == 2048U && apfs->size_mib == 256U);
     CHECK(apfs->creator == LDTM_CREATOR_GENERIC_V2);
-    CHECK(ldtm_build_sfdisk_script(script, sizeof(script)) == 0);
-    CHECK(strstr(script, "label: gpt") == script);
-    CHECK(strstr(script, "name=\"LD_FAT16\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_FFS\"") != NULL);
+    CHECK(!strcmp(fat16->label, "LD_FAT16") && !strcmp(ffs->label, "LD_FFS"));
     CHECK(ldtm_is_reserved_partition_label("LD_SFS") == 0);
     CHECK(ldtm_is_reserved_partition_label("LD_PFS3") == 0);
     CHECK(ldtm_is_reserved_partition_label("LD_APFS") == 0);
@@ -191,34 +185,32 @@ int main(void) {
     CHECK(ldtm_transport_is_field_media(0, "") == 1);
     CHECK(ldtm_transport_is_field_media(0, NULL) == 1);
 
-    CHECK(ldtm_build_sfdisk_script(script, sizeof(script)) == 0);
-    CHECK(strstr(script, "label: gpt") != NULL);
-    CHECK(strstr(script, "size=255MiB, type=linux, name=\"LD_FAT12\"") != NULL);
-    CHECK(strstr(script, "size=2048MiB, type=linux, name=\"LD_SFS\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_FAT12\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_OFS\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_FFS\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_PFS3\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_UFS2\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_UFS1\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_SFS2\"") != NULL);
+    CHECK(ldtm_image_bytes(fat12) == 255u * LDTM_MIB);
+    CHECK(ldtm_image_bytes(sfs) == 2048u * LDTM_MIB);
+    CHECK(!strcmp(fat12->label, "LD_FAT12") && !strcmp(sfs->label, "LD_SFS"));
+    CHECK(!strcmp(ofs->label, "LD_OFS") && !strcmp(pfs3->label, "LD_PFS3"));
+    CHECK(!strcmp(ufs->label, "LD_UFS2") && !strcmp(zfs->label, "LD_ZFS"));
     CHECK(ldtm_find_spec("ufs1") != NULL && ldtm_find_spec("sfs2") != NULL);
     CHECK(ldtm_find_spec("ufs") == NULL);
     CHECK(ldtm_find_spec("minix1") && ldtm_find_spec("minix1")->size_mib == 63U);
     CHECK(ldtm_find_spec("minix2") && ldtm_find_spec("minix2")->size_mib == 2048U);
-    CHECK(strstr(script, "name=\"LD_MINIX1\"") && strstr(script, "name=\"LD_MINIX2\""));
+
     CHECK(ldtm_target_payload_bytes(ldtm_find_spec("minix1")) == UINT64_C(25)*LDTM_MIB);
     CHECK(ldtm_target_payload_bytes(apfs) == UINT64_C(125)*LDTM_MIB);
     CHECK(ldtm_find_spec("minix3") != NULL && ldtm_find_spec("minix") == NULL);
-    CHECK(strstr(script, "name=\"LD_MINIX3\"") != NULL);
-    CHECK(strstr(script, "name=\"LD_ZFS\"") != NULL);
-    CHECK(strstr(script, "type=linux, name=\"LD_SWAP\"") != NULL);
+
+
+
     CHECK(ldtm_find_spec("swap0") && ldtm_find_spec("swap0")->size_mib == 127U);
     CHECK(ldtm_find_spec("swap0")->creator == LDTM_CREATOR_NO_NAMESPACE);
-    CHECK(strstr(script, "name=\"LD_SWAP0\"") != NULL);
-    cursor = script;
-    while ((cursor = strstr(cursor, "name=\"LD_")) != NULL) { ++count; cursor += 6; }
-    CHECK(count == ldtm_spec_count());
+
+    for (size_t j = 0; j < ldtm_spec_count(); ++j) {
+        const LdtmFilesystemSpec *entry = &ldtm_specs()[j];
+        CHECK(!strncmp(entry->label, "LD_", 3) && strlen(entry->label) <= 36u);
+        CHECK(ldtm_image_bytes(entry) > 0u);
+        for (size_t k = 0; k < j; ++k)
+            CHECK(strcmp(ldtm_specs()[k].label, entry->label));
+    }
     /* Every new profile appears exactly once and uses only the generic
      * Common V2 corpus path. */
     const char *const added[] = {"adfs", "bcachefs", "befs", "bfs", "cpm", "efs", "f2fs", "fosfat", "gfs2", "hpfs", "jfs", "nilfs2", "ocfs2", "omfs", "qnx4", "qnx6", "reiserfs", "sysv", "udf", "vmfs", "vmfs6", "xfs4"};
@@ -227,13 +219,13 @@ int main(void) {
         CHECK(spec && spec->creator == LDTM_CREATOR_GENERIC_V2);
         if (strcmp(spec->key, "cpm") == 0) {
             CHECK(ldtm_image_bytes(spec)==184320U && ldtm_target_payload_bytes(spec)==102400U);
-            CHECK(strstr(script, "size=180KiB, type=linux, name=\"LD_CPM\"") != NULL);
+
         } else if (strcmp(spec->key, "bfs") == 0) {
             CHECK(spec->size_mib == 128U && ldtm_target_payload_bytes(spec) == UINT64_C(625)*LDTM_MIB/10U);
         } else {
             CHECK(spec->size_mib == 2048U && ldtm_target_payload_bytes(spec) == UINT64_C(200)*LDTM_MIB);
         }
-        CHECK(strstr(script, spec->label) != NULL);
+
     }
 
     puts("test-media core tests passed");

@@ -7,7 +7,6 @@
 
 #include <errno.h>
 #include <limits.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,34 +87,89 @@ uint64_t ldtm_target_payload_bytes(const LdtmFilesystemSpec *spec) {
     return ldtm_profile_payload_bytes(&profile);
 }
 
-static int appendf(char *buffer, size_t capacity, size_t *used, const char *format, ...) {
-    int count;
-    va_list args;
-    if (*used >= capacity) return -1;
-    va_start(args, format);
-    count = vsnprintf(buffer + *used, capacity - *used, format, args);
-    va_end(args);
-    if (count < 0 || (size_t)count >= capacity - *used) return -1;
-    *used += (size_t)count;
+typedef struct {
+    const LdtmFilesystemSpec *spec;
+    uint64_t capacity, end;
+    uint32_t sector, count;
+    IfsPartitionV2 *slot;
+    const IfsPartitionV2 *table;
+    const IfsPartitionHostV2 *host;
+} LdtmPartitionCall;
+
+/* Common's loader owns the module lifetime. Do not retain an entry point
+ * or immutable descriptor once the loader callback has returned. */
+static int partition_call(const IfsDefragHostV2 *unused, void *symbol, void *opaque)
+{
+    (void)unused;
+    LdtmPartitionCall *call = opaque;
+    IfsFsModuleApiEntryV2 entry = NULL;
+    _Static_assert(sizeof entry == sizeof symbol, "Common V2 entry width");
+    memcpy(&entry, &symbol, sizeof entry);
+    const IfsFsModuleApiV2 *api = entry ? entry() : NULL;
+    if (!api || !ifs_fs_api_v2_valid(api, call->spec->key) ||
+        !(api->runtime_profiles & IFS_FS_PROFILE_HOSTED)) return -1;
+    const IfsPartitionModuleV2 *ops = ifs_fs_partition_v2(api);
+    if (!ops) {
+        fprintf(stderr, "%s: installed driver lacks Common V2 partition support\n", call->spec->key);
+        return -1;
+    }
+    if (call->host)
+        return ops->create_partitions(call->host, call->table, call->count);
+    return ops->plan_partition(api, call->capacity, call->sector, call->end, call->slot);
+}
+
+static int partition_dispatch(LdtmPartitionCall *call)
+{
+    char module[64];
+    const char *id = call->spec->key;
+    if (!id || ifs_filesystem_module_find_readonly_v2(id, module, sizeof module)) return -1;
+    return ifs_filesystem_module_call(id, module, IFS_FS_COMMON_EXPORT_V2, partition_call, call);
+}
+
+int ldtm_partition_plan(uint64_t capacity, uint32_t sector, IfsPartitionV2 *slots, size_t limit)
+{
+    const size_t count = ldtm_spec_count();
+    if (!slots || !count || count > limit || count > IFS_PARTITION_V2_LIMIT ||
+        !ifs_partition_workspace_v2(sector) || capacity % sector) return -1;
+    uint64_t end = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const LdtmFilesystemSpec *spec = &ldtm_specs()[i];
+        IfsPartitionV2 *slot = &slots[i];
+        if (!spec->label || !*spec->label || strlen(spec->label) >= sizeof slot->name ||
+            spec->creator == LDTM_CREATOR_MANUAL || (!spec->image_kib == !spec->size_mib)) return -1;
+        *slot = (IfsPartitionV2){.bytes = ldtm_image_bytes(spec)};
+        memcpy(slot->name, spec->label, strlen(spec->label) + 1u);
+        LdtmPartitionCall call = {.spec=spec, .capacity=capacity, .sector=sector,
+                                  .end=end, .slot=slot};
+        if (partition_dispatch(&call) != IFS_FS_OK || !slot->offset ||
+            slot->offset < end || slot->offset % sector || slot->bytes % sector ||
+            slot->offset > capacity || slot->bytes > capacity - slot->offset ||
+            slot->bytes != ldtm_image_bytes(spec) ||
+            strncmp(slot->name, spec->label, sizeof slot->name)) {
+            fprintf(stderr, "%s: cannot plan this partition on the selected disk\n", spec->key);
+            return -1;
+        }
+        for (size_t j = 0; j < i; ++j)
+            if (!strcmp(slots[j].name, slot->name)) return -1;
+        end = slot->offset + slot->bytes;
+    }
     return 0;
 }
 
-int ldtm_build_sfdisk_script(char *buffer, size_t capacity) {
-    size_t index;
-    size_t used = 0U;
-    if (buffer == NULL || capacity == 0U || !ldtm_spec_count()) return -1;
-    if (appendf(buffer, capacity, &used, "label: gpt\n\n") != 0) return -1;
-    for (index = 0U; index < ldtm_spec_count(); ++index) {
-        const LdtmFilesystemSpec *spec = &ldtm_specs()[index];
-        if((!spec->size_mib == !spec->image_kib) || spec->creator==LDTM_CREATOR_MANUAL)return -1;
-        /* The ABI describes namespace semantics, not GPT type GUIDs. Use
-         * the same generic test-data partition type for every provider. */
-        const char *type = "linux";
-        if (appendf(buffer, capacity, &used,
-                    "size=%u%s, type=%s, name=\"%s\"\n",
-                    spec->image_kib?spec->image_kib:spec->size_mib, spec->image_kib?"KiB":"MiB", type, spec->label) != 0) return -1;
+int ldtm_partition_create(const IfsPartitionHostV2 *host, const IfsPartitionV2 *slots, size_t count)
+{
+    if (!host || !slots || !count || count != ldtm_spec_count() ||
+        count > IFS_PARTITION_V2_LIMIT) return -1;
+    for (size_t i = 0; i < count; ++i) {
+        const LdtmFilesystemSpec *spec = &ldtm_specs()[i];
+        if (slots[i].bytes != ldtm_image_bytes(spec) ||
+            strncmp(slots[i].name, spec->label, sizeof slots[i].name)) return -1;
     }
-    return 0;
+    /* Dispatch exactly once. A failed write is never retried using another
+     * provider, even if the backup was the only region touched. */
+    LdtmPartitionCall call = {.spec=ldtm_specs(), .table=slots,
+                              .count=(uint32_t)count, .host=host};
+    return partition_dispatch(&call);
 }
 
 int ldtm_transport_is_field_media(int removable, const char *transport) {
@@ -143,67 +197,10 @@ int ldtm_canonicalize_device(const char *input, char *output, size_t output_capa
     return infiltratr_realpath_copy(input, output, output_capacity) ? 0 : -1;
 }
 
-int ldtm_decode_hex_byte(char high, char low, unsigned char *value) {
-    char text[3] = {high, low, '\0'};
-    uint64_t parsed = 0U;
-    if (value == NULL || !infiltratr_parse_u64(text, 16U, &parsed) ||
-        parsed > UINT8_MAX)
-        return 0;
-    *value = (unsigned char)parsed;
-    return 1;
-}
-
 const char *ldtm_creator_display_name(const LdtmFilesystemSpec *spec) {
     if (spec == NULL) return "Unavailable";
     return spec->creator == LDTM_CREATOR_MANUAL ?
         "Manual" : "Filesystem driver";
-}
-
-static int copy_resolved_program(const char *program, char *output,
-                                 size_t output_capacity) {
-    char resolved[PATH_MAX];
-    if (realpath(program, resolved) == NULL || access(resolved, X_OK) != 0)
-        return -1;
-    if (snprintf(output, output_capacity, "%s", resolved) < 0 ||
-        strlen(resolved) + 1U > output_capacity)
-        return -1;
-    return 0;
-}
-
-int ldtm_resolve_program(const char *program, char *output,
-                         size_t output_capacity) {
-    static const char *const directories[] = {
-        "/usr/sbin", "/usr/bin", "/sbin", "/bin",
-        "/usr/local/sbin", "/usr/local/bin"
-    };
-    char candidate[PATH_MAX];
-    size_t index;
-
-    if (program == NULL || *program == '\0' ||
-        output == NULL || output_capacity == 0U)
-        return -1;
-
-    if (strchr(program, '/') != NULL) {
-        if (program[0] != '/')
-            return -1;
-        return copy_resolved_program(program, output, output_capacity);
-    }
-
-    for (index = 0U; index < sizeof(directories) / sizeof(directories[0]); ++index) {
-        const int count = snprintf(candidate, sizeof(candidate), "%s/%s",
-                                   directories[index], program);
-        if (count <= 0 || (size_t)count >= sizeof(candidate) ||
-            access(candidate, X_OK) != 0)
-            continue;
-        if (copy_resolved_program(candidate, output, output_capacity) == 0)
-            return 0;
-    }
-    return -1;
-}
-
-int ldtm_program_available(const char *program) {
-    char resolved[PATH_MAX];
-    return ldtm_resolve_program(program, resolved, sizeof(resolved)) == 0;
 }
 
 /* Only the canonical Common V2 provider capabilities grant Test Media
