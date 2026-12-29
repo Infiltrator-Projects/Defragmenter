@@ -54,6 +54,8 @@ jobs:
         run: |
           bash defragger/tests/relocate-released-variants.sh \
             "$PWD/defragger/build/defragmenter-operation-engine-v2-test" "$PWD/.boot-verify"
+      - name: Create and read back the mixed disk layout using released filesystem drivers
+        run: bash defragger/tests/partition-released-drivers.sh
       - name: Verify generic corpus and application policy contracts
         run: |
           ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-(core|corpus-contract|catalogue|install|gui)$'
@@ -171,6 +173,11 @@ jobs:
             root=$(mktemp -d)
             dpkg-deb -x "$package" "$root"
             test -x "$root/Programs/defragmenter-test-media"
+            if grep -aFil -- sfdisk "$root/Programs/defragmenter-test-media" "$root/Programs/defragmenter"; then
+              echo "External partitioner found in the release" >&2
+              exit 1
+            fi
+            echo "No sfdisk reference in either packaged executable for $(dpkg-deb -f "$package" Version)"
             test -x "$root/Programs/defragmenter"
             test -f "$root/System/Resources/Documentation/Defragmenter.pdf"
             test ! -e "$root/System/Filesystems/Defragmenter"

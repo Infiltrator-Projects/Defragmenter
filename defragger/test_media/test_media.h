@@ -3,7 +3,7 @@
 #define DEFRAGMENTER_TEST_MEDIA_H
 
 #include <stddef.h>
-#include <infiltratr/filesystem_partition_v2.h>
+#include "driver_partition.h"
 #include <stdint.h>
 #include <string.h>
 

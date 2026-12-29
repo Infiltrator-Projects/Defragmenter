@@ -5,8 +5,7 @@
 #include <string.h>
 #include <stdlib.h>
 #define CHECK(x) do {if(!(x)){fprintf(stderr,"catalogue line %d: %s\n",__LINE__,#x);return 1;}}while(0)
-/* Disposable sparse storage for the actual dispatch path. Only the mock
- * providers implement partition operations. No block device is opened. */
+/* Exercise the production dispatch path on a disposable sparse file. */
 typedef struct { FILE *stream; unsigned writes, flushes, corrupt; } DiskImage;
 static int read_range(void *context,uint64_t offset,void *data,uint32_t n)
 {
@@ -32,19 +31,23 @@ static int flush_image(void *context)
 static int test_bytes(void *unused, void *data, uint32_t n)
 {
     (void)unused;
-    for (uint32_t i=0;i<n;++i) ((unsigned char *)data)[i]=(unsigned char)(i*13u+1u);
+    for (uint32_t i=0;i<n;++i) ((unsigned char *)data)[i]=(unsigned char)(i/16u+1u);
     return 0;
 }
-static int exercise_table(uint32_t sector, size_t n)
+static int exercise_table(uint32_t sector, size_t n, int released)
 {
     const uint64_t bytes=ldtm_required_capacity_bytes();
     IfsPartitionV2 slots[LDTM_SPEC_LIMIT];
     CHECK(ldtm_partition_plan(bytes,sector,slots,n-1u)!=0);
     CHECK(ldtm_partition_plan(512u*LDTM_MIB,sector,slots,n)!=0);
     CHECK(ldtm_partition_plan(bytes,sector,slots,n)==0);
+    uint64_t end=LDTM_MIB;
     for (size_t i=0;i<n;++i) {
-        CHECK(slots[i].offset==LDTM_MIB+i*512u*LDTM_MIB);
-        CHECK(slots[i].bytes==512u*LDTM_MIB);
+        CHECK(slots[i].offset==end);
+        CHECK(slots[i].bytes==ldtm_image_bytes(&ldtm_specs()[i]));
+        CHECK(slots[i].bytes<=2u*LDTM_GIB);
+        if (!released) CHECK(slots[i].bytes==512u*LDTM_MIB);
+        end=slots[i].offset+slots[i].bytes;
         CHECK(!strcmp(slots[i].name,ldtm_specs()[i].label));
     }
     DiskImage disk={.stream=tmpfile()};
@@ -60,14 +63,25 @@ static int exercise_table(uint32_t sector, size_t n)
     slots[0].offset+=sector;
     CHECK(ldtm_partition_create(&h,slots,n)!=0 && !disk.writes);
     slots[0].offset-=sector;
+    if (!released) {
+        CHECK(ldtm_partition_create(&h,slots,n)!=0);
+        CHECK(!disk.writes && !disk.flushes);
+        CHECK(!fclose(disk.stream));
+        free(h.workspace);
+        return 0;
+    }
     disk.corrupt=1;
     CHECK(ldtm_partition_create(&h,slots,n)!=0 && disk.writes==1 && disk.flushes==1);
     disk.corrupt=0;
     CHECK(ldtm_partition_create(&h,slots,n)==0 && disk.writes==3 && disk.flushes==3);
-    unsigned char header[92],entries[256];
+    unsigned char header[92],entries[16384],backup[16384],mbr[512];
+    CHECK(!read_range(&disk,0,mbr,sizeof mbr));
+    CHECK(mbr[450]==0xee && mbr[510]==0x55 && mbr[511]==0xaa);
     CHECK(!read_range(&disk,sector,header,sizeof header) && !memcmp(header,"EFI PART",8));
     CHECK(!read_range(&disk,bytes-sector,header,sizeof header) && !memcmp(header,"EFI PART",8));
-    CHECK(!read_range(&disk,2u*sector,entries,sizeof entries) && n<=2u);
+    CHECK(!read_range(&disk,2u*sector,entries,sizeof entries));
+    CHECK(!read_range(&disk,bytes-sector-sizeof backup,backup,sizeof backup));
+    CHECK(!memcmp(entries,backup,sizeof entries));
     for (size_t i=0;i<n;++i) {
         const unsigned char *e=entries+128u*i;
         uint64_t first=0,last=0;
@@ -93,6 +107,16 @@ int main(int argc,char **argv)
     CHECK(ldtm_target_payload_bytes(&small)<=(uint64_t)small.payload_mib*LDTM_MIB);
     small.payload_mib=200u;
     CHECK(ldtm_target_payload_bytes(&small)==200u*LDTM_MIB);
+    if (!strcmp(argv[1],"released")) {
+        const size_t ready=ldtm_spec_count();
+        CHECK(ldtm_provider_count()==48u);
+        CHECK(ready==47u && ldtm_blocked_provider_count()==1u);
+        CHECK(strstr(ldtm_blocked_provider_detail(0),"cpm"));
+        CHECK(!exercise_table(512u,ready,1));
+        CHECK(!exercise_table(4096u,ready,1));
+        puts("Verified 47 real driver slots and both GPT copies on 512 and 4096 byte sectors");
+        return 0;
+    }
     size_t n=(size_t)strtoul(argv[1],NULL,10);
     CHECK(ldtm_spec_count()==n);
     char digest[65],detail[256];
@@ -123,7 +147,7 @@ int main(int argc,char **argv)
             CHECK(!strcmp(ldtm_specs()[0].key,long_id->key));
         }
     }
-    CHECK(!exercise_table(512u,n));
-    CHECK(!exercise_table(4096u,n));
+    CHECK(!exercise_table(512u,n,0));
+    CHECK(!exercise_table(4096u,n,0));
     puts(digest);return 0;
 }

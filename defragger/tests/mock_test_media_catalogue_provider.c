@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Test-only unknown provider: real format profile and minimal namespace-free
  * test signature. Never installed or used as a production filesystem. */
-#include <infiltratr/filesystem_partition_provider_v2.h>
+#include "../test_media/driver_partition.h"
 #include <infiltratr/filesystem_module_v2.h>
 #include <string.h>
 #ifndef TEST_CATALOGUE_ID
@@ -44,7 +44,27 @@ static const IfsFsGroupHeaderV2 *group(uint32_t id,uint32_t lo,uint32_t hi)
     if(id==IFS_FS_GROUP_FORMAT_PROFILE)return &profiles.header;
     return NULL;
 }
+/* A fixed pair of test extents is enough to check dispatch and rejection.
+ * Only the real installed providers in the release tests can write a GPT. */
+static int fixture_slot(const IfsFsModuleApiV2 *module,uint64_t capacity,
+                        uint32_t sector,uint64_t end,IfsPartitionV2 *slot)
+{
+    const uint64_t mb=UINT64_C(1048576);
+    if (!module || !slot || (sector!=512 && sector!=4096) ||
+        slot->bytes!=512*mb || (end!=0 && end!=513*mb))
+        return IFS_FS_INVALID;
+    slot->offset=end==0 ? mb : 513*mb;
+    return slot->offset+slot->bytes<=capacity ? IFS_FS_OK : IFS_FS_NO_SPACE;
+}
+static int fixture_write(const IfsPartitionHostV2 *host,const IfsPartitionV2 *slots,
+                         uint32_t count)
+{
+    if (!host || host->flags!=IFS_PARTITION_V2_EXCLUSIVE || !slots || !count ||
+        count>2 || slots[0].offset!=1048576u) return IFS_FS_INVALID;
+    /* Recognisable failure, without touching any media. */
+    return IFS_FS_UNSUPPORTED;
+}
 static const IfsPartitionModuleV2 api={{.abi_version=2,.structure_bytes=sizeof api,.format_id=TEST_CATALOGUE_ID,
     .runtime_profiles=IFS_FS_PROFILE_HOSTED,.group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|
-        IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE),.query_group=group}, IFS_PARTITION_PROVIDER_V2};
+        IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE),.query_group=group}, IFS_PARTITION_V2_TAG, fixture_slot, fixture_write};
 __attribute__((visibility("default")))const IfsFsModuleApiV2 *infiltrator_filesystem_api_v2(void){return &api.base;}
