@@ -88,7 +88,7 @@ static int collect(void *unused,const char *id,uint64_t caps,uint64_t groups,uin
                 (uint32_t)(size/2u<200u?size/2u:200u);
             s.creator=p.layout==IFS_FS_LAYOUT_NO_NAMESPACE?LDTM_CREATOR_NO_NAMESPACE:LDTM_CREATOR_GENERIC_V2;
             s.note="Geometry and namespace from installed Common V2 format profile";
-        }else s.note="Provider geometry cannot be represented by MiB-aligned GPT test slots";
+        }else s.note="Provider geometry cannot be represented by whole-MB GPT test slots";
     }
     char detail[384]={0};
     /* Installed/readable is not synonymous with media-creation capable.

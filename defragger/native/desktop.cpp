@@ -44,7 +44,7 @@ double real_number(const Json& data, const char* key, double fallback = 0.0) {
     return item ? item->real_or(fallback) : fallback;
 }
 std::string bytes(std::uint64_t value) {
-    const char* units[] = {"B", "KiB", "MiB", "GiB", "TiB"};
+    const char* units[] = {"B", "KB", "MB", "GB", "TB"};
     double amount = static_cast<double>(value);
     int index = 0;
     while (amount >= 1024.0 && index < 4) { amount /= 1024.0; ++index; }
@@ -1369,7 +1369,7 @@ private:
             const std::uint64_t unit = number(map_data_, "unit_size");
             if (filesystem == "exfat" || filesystem == "ntfs") unit_label = "clusters";
             else if (unit == 512U) unit_label = "sectors";
-            else if (unit == 4096U) unit_label = "4 KiB units";
+            else if (unit == 4096U) unit_label = "4 KB units";
             else if (unit != 0U) unit_label = bytes(unit) + " units";
         }
         const auto raster = defragger::desktop_map_raster_geometry(

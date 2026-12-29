@@ -644,7 +644,7 @@ int ldtm_device_safety_check(const char *device, int allow_non_removable,
     }
     if (info.size_bytes < ldtm_required_capacity_bytes()) {
         (void)snprintf(detail, detail_capacity,
-                       "Target is too small: %.1f GiB; need at least %.1f GiB",
+                       "Target is too small: %.1f GB; need at least %.1f GB",
                        (double)info.size_bytes / (double)LDTM_GIB,
                        (double)ldtm_required_capacity_bytes() / (double)LDTM_GIB);
         return -1;

@@ -212,6 +212,28 @@ static gboolean layout_probe(gpointer user_data)
             if (strcmp(ldtm_specs()[index].key, "zfs") == 0) gtk_button_clicked(GTK_BUTTON(app->filesystem_tiles[index]));
         }
         CHECK(strstr(gtk_label_get_text(GTK_LABEL(app->selected_title)), "ZFS") != NULL);
+        /* A row starts working as soon as the worker announces the partition.
+         * Only its terminal result can turn it into a failure. */
+        char size_text[32];
+        format_partition_size(ldtm_find_spec("zfs"), size_text, sizeof(size_text));
+        CHECK(strcmp(size_text, "2048 MB") == 0);
+        format_partition_size(ldtm_find_spec("cpm"), size_text, sizeof(size_text));
+        CHECK(strcmp(size_text, "180 KB") == 0);
+        parse_worker_status(app, "=== adfs: /dev/mmcblk0p1 ===\n");
+        parse_worker_status(app, "LDTM_STATUS\tadfs\tpopulated\tCorpus verified\n");
+        parse_worker_status(app, "=== apfs: /dev/mmcblk0p2 ===\n");
+        parse_worker_status(app, "LDTM_PHASE\tWriting fragmented apfs corpus\n");
+        CHECK(strstr(gtk_label_get_text(GTK_LABEL(app->result_summary)),
+                     "1 complete  •  1 working  •  0 failed") != NULL);
+        CHECK(app->completed_rows == 1U);
+        parse_worker_status(app, "LDTM_STATUS\tapfs\tformat-failed\tTest failure\n");
+        CHECK(strstr(gtk_label_get_text(GTK_LABEL(app->result_summary)),
+                     "1 complete  •  1 failed") != NULL);
+        CHECK(app->completed_rows == 2U);
+        prepare_results_for_operation(app);
+        CHECK(app->completed_rows == 0U);
+        CHECK(strstr(gtk_label_get_text(GTK_LABEL(app->result_summary)),
+                     "0 complete  •  0 failed") != NULL);
         /* An engine skipped during qualification must count as a FAILURE.
          * The stand-alone Verify files command has a separate success path. */
         CHECK(strcmp(display_result("qualification-skipped"),
@@ -270,9 +292,9 @@ int main(int argc, char **argv)
     gtk_list_store_append(app.device_store, &device);
     gtk_list_store_set(app.device_store, &device,
         LDTM_DEVICE_COL_PATH, "ui-test-device",
-        LDTM_DEVICE_COL_DISPLAY, "USB test disk — 119.1 GiB — ui-test-device",
+        LDTM_DEVICE_COL_DISPLAY, "USB test disk — 119.1 GB — ui-test-device",
         LDTM_DEVICE_COL_SAFE, TRUE,
-        LDTM_DEVICE_COL_SUMMARY, "USB test disk • 119.1 GiB • USB\nSerial: UI-FIXTURE\nIdentity locked for test fixture", -1);
+        LDTM_DEVICE_COL_SUMMARY, "USB test disk • 119.1 GB • USB\nSerial: UI-FIXTURE\nIdentity locked for test fixture", -1);
     gtk_combo_box_set_active(app.device_combo, 0);
     gtk_widget_show_all(app.window);
     LayoutProbe probe = { &app, 0U, 0 };

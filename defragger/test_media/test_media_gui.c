@@ -670,6 +670,16 @@ static gboolean confirmation_dialog(LdtmApp *app, const char *device)
     return accepted;
 }
 
+/* The desktop labels use 1,024 bytes per KB and 1,024 KB per MB.
+ * Keep the command-line unit grammar confined to the partition writer. */
+static void format_partition_size(const LdtmFilesystemSpec *spec, char *text, size_t capacity)
+{
+    if (spec->image_kib)
+        (void)snprintf(text, capacity, "%u KB", spec->image_kib);
+    else
+        (void)snprintf(text, capacity, "%u MB", spec->size_mib);
+}
+
 static void reset_filesystem_rows(LdtmApp *app)
 {
     guint ready = 0U, unavailable = 0U, manual = 0U;
@@ -682,9 +692,9 @@ static void reset_filesystem_rows(LdtmApp *app)
         const gboolean available = ldtm_spec_creator_available(
             spec, creator_detail, sizeof(creator_detail)) != 0;
         const char *availability;
-        (void)snprintf(size, sizeof(size), "%u MiB", spec->size_mib);
+        format_partition_size(spec, size, sizeof(size));
         if (spec->payload_mib == 0U) (void)snprintf(payload, sizeof(payload), "—");
-        else (void)snprintf(payload, sizeof(payload), "%.1f MiB",
+        else (void)snprintf(payload, sizeof(payload), "%.1f MB",
             (double)ldtm_target_payload_bytes(spec)/(double)LDTM_MIB);
         if (spec->creator == LDTM_CREATOR_MANUAL) {
             availability = "Reserved / manual"; ++manual;
@@ -797,12 +807,12 @@ static void populate_devices(LdtmApp *app, const gchar *stdout_text)
         enough = bytes >= ldtm_required_capacity_bytes();
         stable_identity = *serial != '\0' || *wwn != '\0';
         safe = !system_disk && readonly_value == 0U && field_media && enough && stable_identity;
-        display = g_strdup_printf("%s   %.1f GiB   %s%s", path,
+        display = g_strdup_printf("%s   %.1f GB   %s%s", path,
                                   (double)bytes / (double)LDTM_GIB,
                                   *model != '\0' ? model : "unknown model",
                                   system_disk ? "   PROTECTED SYSTEM DISK" :
                                   (safe ? "   field-media candidate" : ""));
-        summary = g_strdup_printf("%s  •  %.1f GiB  •  %s\nSerial %s   WWN %s\n%s",
+        summary = g_strdup_printf("%s  •  %.1f GB  •  %s\nSerial %s   WWN %s\n%s",
             *model != '\0' ? model : "Unknown device",
             (double)bytes / (double)LDTM_GIB,
             *transport != '\0' ? transport : "unknown transport",
@@ -1034,23 +1044,25 @@ static void update_result_summary(LdtmApp *app)
 {
     if (app->result_summary == NULL) return;
     GtkTreeIter iter;
-    guint complete = 0U, failed = 0U, waiting = 0U;
+    guint complete = 0U, working = 0U, failed = 0U, waiting = 0U;
     gboolean valid = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(app->filesystem_store), &iter);
     while (valid) {
         char *result = NULL;
         gtk_tree_model_get(GTK_TREE_MODEL(app->filesystem_store), &iter, LDTM_FS_COL_RESULT, &result, -1);
         const char *state = filesystem_status_class(result);
-        if (strcmp(state, "ldtm-fs-failure") == 0 ||
-            strcmp(state, "ldtm-fs-warning") == 0) ++failed;
+        if (g_strcmp0(result, "Working") == 0) ++working;
+        else if (strcmp(state, "ldtm-fs-failure") == 0) ++failed;
         else if (strcmp(state, "ldtm-fs-waiting") == 0) ++waiting;
         else ++complete;
         g_free(result);
         valid = gtk_tree_model_iter_next(GTK_TREE_MODEL(app->filesystem_store), &iter);
     }
     /* No skipped or analysis-only slot can be counted as qualified. */
-    char *text = g_strdup_printf(
-        "%u complete  •  %u failed  •  %u waiting",
-        complete, failed, waiting);
+    char *text = working
+        ? g_strdup_printf("%u complete  •  %u working  •  %u failed  •  %u waiting",
+                          complete, working, failed, waiting)
+        : g_strdup_printf("%u complete  •  %u failed  •  %u waiting",
+                          complete, failed, waiting);
     gtk_label_set_text(GTK_LABEL(app->result_summary), text);
     g_free(text);
 }
@@ -1161,7 +1173,7 @@ static GtkWidget *make_filesystem_tile(LdtmApp *app, size_t index)
     gtk_widget_set_halign(name, GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(name), "ldtm-fs-name");
     gtk_box_pack_start(GTK_BOX(top), name, TRUE, TRUE, 0);
-    (void)snprintf(size_text, sizeof(size_text), "%u MiB", spec->size_mib);
+    format_partition_size(spec, size_text, sizeof(size_text));
     gtk_label_set_text(GTK_LABEL(size), size_text);
     gtk_widget_set_halign(size, GTK_ALIGN_END);
     gtk_style_context_add_class(gtk_widget_get_style_context(size), "ldtm-fs-size");
