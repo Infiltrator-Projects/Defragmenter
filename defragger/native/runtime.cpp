@@ -77,15 +77,15 @@ struct ProgramSpec {
 
 constexpr std::array<ProgramSpec, 4> kPrograms{{
     {"mapper", "DEFRAGMENTER_MAPPER",
-     "/System/Commands/Defragmenter/defragmenter-mapper", "defragmenter-mapper"},
+     "/System/Commands/Defragmenter/Mapper", "defragmenter-mapper"},
     {"operation-engine", "DEFRAGMENTER_OPERATION_ENGINE",
-     "/System/Commands/Defragmenter/defragmenter-operation-engine",
+     "/System/Commands/Defragmenter/Operation Engine",
      "defragmenter-operation-engine"},
     {"helper", "DEFRAGMENTER_HELPER",
-     "/System/Commands/Defragmenter/defragmenter-privileged-helper",
+     "/System/Commands/Defragmenter/Privileged Helper",
      "defragmenter-privileged-helper"},
     {"test-media", "DEFRAGMENTER_TEST_MEDIA",
-     "/Programs/defragmenter-test-media",
+     "/Programs/Defragmenter Test Media",
      "defragmenter-test-media"},
 }};
 

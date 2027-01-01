@@ -10,9 +10,9 @@ mapper=$5
 root=$(mktemp -d /tmp/defrag-v2-dispatch-XXXXXXXX)
 trap 'rm -rf -- "$root"' EXIT
 chmod 700 "$root"
-mkdir -m 700 "$root/Filesystems"
-cp -- "$module" "$root/Filesystems/TESTV2.so"
-chmod 700 "$root/Filesystems/TESTV2.so"
+mkdir -p -m 700 "$root/Libraries/Filesystems"
+cp -- "$module" "$root/Libraries/Filesystems/TESTV2.so"
+chmod 700 "$root/Libraries/Filesystems/TESTV2.so"
 export IFS_TEST_MODULE_PARENT="$root"
 
 "$engine" --list-installed-modules > "$root/list.json"
@@ -111,7 +111,7 @@ test "$partial_before" = "$(sha256sum "$partial" | cut -d' ' -f1)"
 "$engine" analyse-json "$device" --filesystem testv2 > "$root/analysis.json"
 cmp "$root/catalogue.json" "$root/analysis.json"
 # Discovery needs no filesystem name, registry entry or particular filename.
-mv "$root/Filesystems/TESTV2.so" "$root/Filesystems/ARBITRARY.so"
+mv "$root/Libraries/Filesystems/TESTV2.so" "$root/Libraries/Filesystems/ARBITRARY.so"
 "$engine" analyse-json "$device" > "$root/auto.json"
 cmp "$root/catalogue.json" "$root/auto.json"
 "$mapper" --list-backends > "$root/backends.json"
@@ -121,7 +121,7 @@ grep -Fq '"filesystem":"testv2"' "$root/probe.json"
 "$mapper" "$device" --cells 4 > "$root/map.json"
 grep -Fq '"backend_id":"testv2"' "$root/map.json"
 grep -Fq '"unknown_bytes":0' "$root/map.json"
-mv "$root/Filesystems/ARBITRARY.so" "$root/Filesystems/TESTV2.so"
+mv "$root/Libraries/Filesystems/ARBITRARY.so" "$root/Libraries/Filesystems/TESTV2.so"
 "$engine" map "$device" --filesystem testv2 > "$root/output.txt"
 grep -Fq '"extent_count":33' "$root/output.txt"
 grep -Fq '[128,192,4,0]' "$root/output.txt"
@@ -137,7 +137,7 @@ fi
 
 # Both competing modules are trusted, but duplicate format ownership must
 # be rejected rather than choosing one arbitrarily.
-cp -- "$module" "$root/Filesystems/DUPLICATE.so"
+cp -- "$module" "$root/Libraries/Filesystems/DUPLICATE.so"
 if "$engine" defrag "$device" --filesystem testv2 --path=/FILE \
    --write --confirm "$device" > /dev/null 2>&1; then
     echo "Duplicate V2 providers were accepted" >&2; exit 1
@@ -145,13 +145,13 @@ fi
 if "$engine" defrag "$device" --write --confirm "$device" >/dev/null 2>&1; then
     echo "Ambiguous automatic detection accepted" >&2; exit 1
 fi
-rm -f "$root/Filesystems/DUPLICATE.so"
+rm -f "$root/Libraries/Filesystems/DUPLICATE.so"
 
 # A valid V2 provider may implement planning, execution, verification and
 # mapping without supporting journal recovery. Discovery and mutation must
 # succeed, while explicit recovery must fail without touching the medium.
-cp -- "$no_recovery_module" "$root/Filesystems/TESTV2NORECOV.so"
-chmod 700 "$root/Filesystems/TESTV2NORECOV.so"
+cp -- "$no_recovery_module" "$root/Libraries/Filesystems/TESTV2NORECOV.so"
+chmod 700 "$root/Libraries/Filesystems/TESTV2NORECOV.so"
 "$engine" --list-installed-modules > "$root/list.json"
 grep -Fq '"format_id":"testv2nr"' "$root/list.json"
 "$engine" defrag "$device" --filesystem testv2nr --path=/FILE \
@@ -165,12 +165,12 @@ if "$engine" recover "$device" --filesystem testv2nr \
     echo "Unsupported strict V2 recovery was accepted" >&2; exit 1
 fi
 test "$before_no_recover" = "$(sha256sum "$device" | cut -d' ' -f1)"
-rm -f "$root/Filesystems/TESTV2NORECOV.so"
+rm -f "$root/Libraries/Filesystems/TESTV2NORECOV.so"
 
 # A provider returning one short MAP page and then CORRUPT must fail.
 # Short successful batches are not IFS_FS_END. Keep image unchanged.
-cp -- "$broken_map_module" "$root/Filesystems/TESTV2BROKENMAP.so"
-chmod 700 "$root/Filesystems/TESTV2BROKENMAP.so"
+cp -- "$broken_map_module" "$root/Libraries/Filesystems/TESTV2BROKENMAP.so"
+chmod 700 "$root/Libraries/Filesystems/TESTV2BROKENMAP.so"
 before_broken=$(sha256sum "$device" | cut -d' ' -f1)
 if "$engine" map "$device" --filesystem testv2bad > /dev/null 2>&1; then
     echo "Incomplete Common V2 map was incorrectly reported as success" >&2
@@ -182,7 +182,7 @@ if "$engine" map-catalogue "$device" --filesystem testv2bad > "$root/invalid-cat
 fi
 test ! -s "$root/invalid-catalogue.json"
 test "$before_broken" = "$(sha256sum "$device" | cut -d' ' -f1)"
-rm -f "$root/Filesystems/TESTV2BROKENMAP.so"
+rm -f "$root/Libraries/Filesystems/TESTV2BROKENMAP.so"
 
 # The image is not exFAT/FAT and only the V2 test provider recognises it.
 if "$engine" defrag "$device" --filesystem notinstalled --path=/FILE \
@@ -191,7 +191,7 @@ if "$engine" defrag "$device" --filesystem notinstalled --path=/FILE \
 fi
 after=$(sha256sum "$device" | cut -d' ' -f1)
 test "$before" = "$after"
-rm -f "$root/Filesystems/TESTV2.so"
+rm -f "$root/Libraries/Filesystems/TESTV2.so"
 "$mapper" --list-backends > "$root/empty.json"
 grep -Fq '"backends":[]' "$root/empty.json"
 if "$mapper" "$device" --probe >/dev/null 2>&1; then

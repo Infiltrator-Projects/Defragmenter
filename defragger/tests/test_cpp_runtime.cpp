@@ -232,7 +232,7 @@ int main() {
         1000U);
     ok = check(
         helper.executable ==
-            "/System/Commands/Defragmenter/defragmenter-operation-engine",
+            "/System/Commands/Defragmenter/Operation Engine",
         "privileged operation-engine allowlist") && ok;
     bool rejected_journal = false;
     try {

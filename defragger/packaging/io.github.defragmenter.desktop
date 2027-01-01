@@ -3,9 +3,9 @@
 Type=Application
 Name=Defragmenter
 Comment=Analyse filesystems and create packed or growth-reserved layouts
-TryExec=/Programs/defragmenter
-Exec=/Programs/defragmenter
-Icon=/System/Resources/Icons/defragmenter.png
+TryExec=/Programs/Defragmenter
+Exec=/Programs/Defragmenter
+Icon=/System/Resources/Icons/Programs/Defragmenter.png
 Terminal=false
 Categories=System;Utility;Filesystem;
 Keywords=defrag;defragment;growth;optimise;filesystem;disk;fat;allocation;

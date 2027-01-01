@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           cd defragger
-          mkdir -p build/module-test/Filesystems build/test-source
+          mkdir -p build/module-test/Libraries/Filesystems build/test-source
           dd if=/dev/zero of=build/test-source/source.bin bs=1M count=10 status=none
           /tmp/ufs2-native-media-creator \
             -t ffs -B little -s 64m \
@@ -90,8 +90,8 @@ jobs:
         run: |
           set -euo pipefail
           cd defragger
-          install -m 0644 /tmp/ufs2-v2/UFS2.so build/module-test/Filesystems/UFS2.so
-          install -m 0644 /tmp/ufs1-v2/UFS1.so build/module-test/Filesystems/UFS1.so
+          install -m 0644 /tmp/ufs2-v2/UFS2.so build/module-test/Libraries/Filesystems/UFS2.so
+          install -m 0644 /tmp/ufs1-v2/UFS1.so build/module-test/Libraries/Filesystems/UFS1.so
           export IFS_TEST_MODULE_PARENT="$PWD/build/module-test"
           consumer=build/defragmenter-operation-engine-v2-test
           image="$PWD/build/ufs2-real.img"
@@ -182,7 +182,7 @@ jobs:
             echo "ERROR: unqualified UFS2 DEFRAG reported success" >&2; exit 1
           fi
           test "$original" = "$(sha256sum "$image" | cut -d' ' -f1)"
-          mkdir -p build/empty-v2-root/Filesystems
+          mkdir -p build/empty-v2-root/Libraries/Filesystems
           # Missing V2 providers may never trigger a V1 ABI fallback.
           if IFS_TEST_MODULE_PARENT="$PWD/build/empty-v2-root" \
             "$worker" map "$image" --path /file000; then

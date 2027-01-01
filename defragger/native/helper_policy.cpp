@@ -15,9 +15,9 @@ namespace defragger {
 namespace {
 
 constexpr std::string_view kMapper =
-    "/System/Commands/Defragmenter/defragmenter-mapper";
+    "/System/Commands/Defragmenter/Mapper";
 constexpr std::string_view kOperationEngine =
-    "/System/Commands/Defragmenter/defragmenter-operation-engine";
+    "/System/Commands/Defragmenter/Operation Engine";
 constexpr std::string_view kUdisksctl = "/usr/bin/udisksctl";
 
 std::uint32_t parse_uid(const char* raw) {

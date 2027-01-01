@@ -40,23 +40,23 @@ if [ "${LD_INSTALLER_TEST_COMMAND:-0}" = 1 ]; then
                 : "${LD_INSTALLER_TEST_SOURCE_ROOT:?source root is required for the fake install}"
                 mkdir -p \
                     "$DESTDIR/System/Commands/Defragmenter" \
-            "$DESTDIR/System/Resources/Icons" \
-            "$DESTDIR/System/Resources/Documentation" \
-            "$DESTDIR/System/Resources/Themes/Defragmenter/art" \
+            "$DESTDIR/System/Resources/Icons/Programs" \
+            "$DESTDIR/System/Resources/Manuals/Programs" \
+            "$DESTDIR/System/Resources/Themes/Defragmenter" \
                     "$DESTDIR/Programs" \
                     "$DESTDIR/usr/share/icons/hicolor/96x96/apps" \
                     "$DESTDIR/usr/share/app-install/icons"
-                                for program in defragmenter defragmenter-test-media; do
+                                for program in Defragmenter "Defragmenter Test Media"; do
                     printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/Programs/$program"
                     chmod 0755 "$DESTDIR/Programs/$program"
                 done
-                for program in defragmenter-privileged-helper defragmenter-operation-engine defragmenter-mapper; do
+                for program in "Privileged Helper" "Operation Engine" Mapper; do
             printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/System/Commands/Defragmenter/$program"
             chmod 0755 "$DESTDIR/System/Commands/Defragmenter/$program"
         done
-        cp "$LD_INSTALLER_TEST_SOURCE_ROOT/gui/ui/art/hero-landscape.jpg" "$DESTDIR/System/Resources/Themes/Defragmenter/art/hero-landscape.jpg"
+        cp "$LD_INSTALLER_TEST_SOURCE_ROOT/gui/ui/art/hero-landscape.jpg" "$DESTDIR/System/Resources/Themes/Defragmenter/Hero Landscape.jpg"
         cp "$LD_INSTALLER_TEST_SOURCE_ROOT/packaging/io.github.defragmenter.png" \
-                    "$DESTDIR/System/Resources/Icons/defragmenter.png"
+                    "$DESTDIR/System/Resources/Icons/Programs/Defragmenter.png"
                 cp "$LD_INSTALLER_TEST_SOURCE_ROOT/packaging/io.github.defragmenter.png" \
                     "$DESTDIR/usr/share/icons/hicolor/96x96/apps/io.github.defragmenter.png"
                 cp "$LD_INSTALLER_TEST_SOURCE_ROOT/packaging/io.github.defragmenter.png" \
@@ -105,9 +105,9 @@ NATIVE="$WORK/native-output/defragmenter_${EXPECTED_VERSION}_amd64.deb"
 [ "$(dpkg-deb -f "$NATIVE" Package)" = defragmenter ]
 [ "$(dpkg-deb -f "$NATIVE" Version)" = "$EXPECTED_VERSION" ]
 dpkg-deb -x "$NATIVE" "$WORK/native-extracted"
-[ -f "$WORK/native-extracted/System/Resources/Documentation/Defragmenter.pdf" ]
+[ -f "$WORK/native-extracted/System/Resources/Manuals/Programs/Defragmenter.pdf" ]
 [ ! -e "$WORK/native-extracted/System/Resources/Documentation/Defragmenter" ]
-[ "$(find "$WORK/native-extracted/System/Resources/Documentation" -type f | wc -l)" -eq 1 ]
+[ "$(find "$WORK/native-extracted/System/Resources/Manuals/Programs" -type f | wc -l)" -eq 1 ]
 
 LD_INSTALLER_TEST_COMMAND=1 \
 LD_INSTALLER_TEST_STATE="$WORK/installed-version" \

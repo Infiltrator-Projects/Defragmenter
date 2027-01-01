@@ -17,17 +17,17 @@ if [ "${LD_TEST_FAKE_CMAKE:-0}" = 1 ]; then
         mkdir -p \
             "$DESTDIR/System/Commands/Defragmenter/fat" \
             "$DESTDIR/System/Commands/Defragmenter/ext4" \
-            "$DESTDIR/System/Resources/Icons" \
-            "$DESTDIR/System/Resources/Documentation" \
-            "$DESTDIR/System/Resources/Themes/Defragmenter/art" \
+            "$DESTDIR/System/Resources/Icons/Programs" \
+            "$DESTDIR/System/Resources/Manuals/Programs" \
+            "$DESTDIR/System/Resources/Themes/Defragmenter" \
             "$DESTDIR/Programs" \
             "$DESTDIR/usr/share/icons/hicolor/96x96/apps" \
             "$DESTDIR/usr/share/app-install/icons"
-        for program in defragmenter defragmenter-test-media; do
+        for program in Defragmenter "Defragmenter Test Media"; do
             printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/Programs/$program"
             chmod 0755 "$DESTDIR/Programs/$program"
         done
-        for program in defragmenter-privileged-helper defragmenter-operation-engine defragmenter-mapper; do
+        for program in "Privileged Helper" "Operation Engine" Mapper; do
             printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/System/Commands/Defragmenter/$program"
             chmod 0755 "$DESTDIR/System/Commands/Defragmenter/$program"
         done
@@ -37,9 +37,9 @@ if [ "${LD_TEST_FAKE_CMAKE:-0}" = 1 ]; then
             printf '#!/bin/sh\nexit 0\n' >"$DESTDIR/System/Commands/Defragmenter/ext4/ext-metadata-worker"
             chmod 0755 "$DESTDIR/System/Commands/Defragmenter/ext4/ext-metadata-worker"
         fi
-        cp "$LD_TEST_SOURCE_ROOT/gui/ui/art/hero-landscape.jpg" "$DESTDIR/System/Resources/Themes/Defragmenter/art/hero-landscape.jpg"
+        cp "$LD_TEST_SOURCE_ROOT/gui/ui/art/hero-landscape.jpg" "$DESTDIR/System/Resources/Themes/Defragmenter/Hero Landscape.jpg"
         cp "$LD_TEST_SOURCE_ROOT/packaging/io.github.defragmenter.png" \
-            "$DESTDIR/System/Resources/Icons/defragmenter.png"
+            "$DESTDIR/System/Resources/Icons/Programs/Defragmenter.png"
         cp "$LD_TEST_SOURCE_ROOT/packaging/io.github.defragmenter.png" \
             "$DESTDIR/usr/share/icons/hicolor/96x96/apps/io.github.defragmenter.png"
         cp "$LD_TEST_SOURCE_ROOT/packaging/io.github.defragmenter.png" \
@@ -86,30 +86,30 @@ LD_TEST_LEAK_WORKER=0 build_test_package
 [ "$(dpkg-deb -f "$PACKAGE" X-Defragmenter-Build)" = native ]
 
 dpkg-deb -x "$PACKAGE" "$WORK/extracted"
-for program in defragmenter defragmenter-test-media; do
+for program in Defragmenter "Defragmenter Test Media"; do
     [ -x "$WORK/extracted/Programs/$program" ]
     [ ! -e "$WORK/extracted/usr/bin/$program" ]
 done
 [ ! -e "$WORK/extracted/Programs/defragmenter-desktop" ]
-[ ! -e "$WORK/extracted/System/Filesystems/Defragmenter" ]
+[ ! -e "$WORK/extracted/System/Libraries/Filesystems/Defragmenter" ]
 [ ! -e "$WORK/extracted/System/Commands/Defragmenter/fat/defragmenter-fat-worker" ]
 [ ! -e "$WORK/extracted/System/Commands/Defragmenter/ext4/ext-metadata-worker" ]
 for resource in \
-    System/Commands/Defragmenter/defragmenter-operation-engine \
-    System/Commands/Defragmenter/defragmenter-mapper \
-    System/Commands/Defragmenter/defragmenter-privileged-helper \
-    System/Resources/Icons/defragmenter.png \
-    System/Resources/Documentation/Defragmenter.pdf
+    "System/Commands/Defragmenter/Operation Engine" \
+    System/Commands/Defragmenter/Mapper \
+    "System/Commands/Defragmenter/Privileged Helper" \
+    System/Resources/Icons/Programs/Defragmenter.png \
+    System/Resources/Manuals/Programs/Defragmenter.pdf
 do
     [ -f "$WORK/extracted/$resource" ]
 done
 [ ! -e "$WORK/extracted/System/Resources/Documentation/Defragmenter" ]
-[ "$(find "$WORK/extracted/System/Resources/Documentation" -type f | wc -l)" -eq 1 ]
-[ "$(head -c 5 "$WORK/extracted/System/Resources/Documentation/Defragmenter.pdf")" = '%PDF-' ]
-grep -aFq 'GNU GENERAL PUBLIC LICENSE' "$WORK/extracted/System/Resources/Documentation/Defragmenter.pdf"
+[ "$(find "$WORK/extracted/System/Resources/Manuals/Programs" -type f | wc -l)" -eq 1 ]
+[ "$(head -c 5 "$WORK/extracted/System/Resources/Manuals/Programs/Defragmenter.pdf")" = '%PDF-' ]
+grep -aFq 'GNU GENERAL PUBLIC LICENSE' "$WORK/extracted/System/Resources/Manuals/Programs/Defragmenter.pdf"
 # Protect the expanded instructional manual against accidental regression to
 # the former three-page guide. GPL appendix pages remain intact.
-MANUAL="$WORK/extracted/System/Resources/Documentation/Defragmenter.pdf"
+MANUAL="$WORK/extracted/System/Resources/Manuals/Programs/Defragmenter.pdf"
 grep -aFq '(11 / 11)' "$MANUAL"
 grep -aFq 'SCHEMATIC: FRAGMENTED / PACKED' "$MANUAL"
 grep -aFq 'Test Media: Qualify and Verify' "$MANUAL"
@@ -117,7 +117,7 @@ grep -aFq 'Growth Defrag operation' "$MANUAL"
 [ ! -e "$WORK/extracted/usr/lib/defragmenter" ]
 [ ! -e "$WORK/extracted/usr/share/doc/defragmenter" ]
 dpkg-deb -e "$PACKAGE" "$WORK/metadata"
-for program in defragmenter defragmenter-test-media; do
+for program in Defragmenter "Defragmenter Test Media"; do
     grep -Fq "Programs/$program" "$WORK/metadata/md5sums"
 done
 

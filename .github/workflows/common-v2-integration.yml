@@ -56,16 +56,16 @@ jobs:
           MODULE: ${{ inputs.module_file }}
         run: |
           set -euo pipefail
-          mkdir -p dist pkg module-root/Filesystems
+          mkdir -p dist pkg module-root/Libraries/Filesystems
           gh release download -R "$FS_REPO" -p '*.deb' -D dist
           test "$(find dist -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
           dpkg-deb -x dist/*.deb pkg
           export LC_ALL=C
-          mapfile -d '' -t modules < <(find pkg/System/Filesystems -maxdepth 1 -type f -name '*.so' -print0)
+          mapfile -d '' -t modules < <(find pkg/System/Libraries/Filesystems -maxdepth 1 -type f -name '*.so' -print0)
           test "${#modules[@]}" -eq 1
           driver=${modules[0]}
           if [ "$MODULE" != auto ]; then
-            test "$driver" = "pkg/System/Filesystems/$MODULE"
+            test "$driver" = "pkg/System/Libraries/Filesystems/$MODULE"
           fi
           MODULE=$(basename "$driver")
           test -s "$driver"
@@ -85,8 +85,8 @@ jobs:
           fi
           printf '%s\n' infiltrator_filesystem_api_v2 | diff -u - exports
           sha256sum dist/*.deb "$driver"
-          install -m 0644 "pkg/System/Filesystems/$MODULE" \
-            "module-root/Filesystems/$MODULE"
+          install -m 0644 "pkg/System/Libraries/Filesystems/$MODULE" \
+            "module-root/Libraries/Filesystems/$MODULE"
           export IFS_TEST_MODULE_PARENT="$PWD/module-root"
           defragger/build-abi/defragmenter-operation-engine-v2-test \
             --list-installed-modules > module-inventory.json
@@ -98,7 +98,7 @@ jobs:
           __attribute__((visibility("default")))
           void *infiltrator_filesystem_old_abi(void) { return 0; }
           EOF
-          cc -shared -fPIC -o module-root/Filesystems/OLD.so obsolete.c
+          cc -shared -fPIC -o module-root/Libraries/Filesystems/OLD.so obsolete.c
           defragger/build-abi/defragmenter-operation-engine-v2-test \
             --list-installed-modules > inventory-with-old.json
           cmp module-inventory.json inventory-with-old.json

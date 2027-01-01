@@ -51,7 +51,7 @@ Durable transaction records bind one target and progress monotonically. Journal 
 
 ## Installation and release
 
-Two user-facing executables are installed: `/Programs/defragmenter` and `/Programs/defragmenter-test-media`. Trusted private command workers, including mapper, operation engine, privileged helper and the EXT metadata worker, install under `/System/Commands/Defragmenter`. This matches the actual CMake/package manifest and InfiltratorOS verifier. `/System/Filesystems` is reserved for independently installed filesystem drivers, **not** those private executables.
+Two user-facing executables are installed: `/Programs/Defragmenter` and `/Programs/Defragmenter Test Media`. Trusted private command workers, including mapper, operation engine, privileged helper and the EXT metadata worker, install under `/System/Commands/Defragmenter`. This matches the actual CMake/package manifest and InfiltratorOS verifier. `/System/Libraries/Filesystems` is reserved for independently installed filesystem drivers, **not** those private executables.
 
 The generic `.deb` and source-based `.run` are built from the versioned source; `.run` packages source from exact committed Git objects plus the pinned Common commit. Release intent is a `defragger/VERSION` change. The automated main qualification, protected linear history and once-built checksum-bound release artifacts are required. No manual audit approval is a release prerequisite. Publication never rebuilds the qualified files and never modifies an existing version identity.
 
@@ -65,7 +65,7 @@ See [Design](DESIGN.md), [References](REFERENCES.md) and [UI vision](UI_VISION.m
 
 ## Filesystem module dispatch
 
-The installed provider under `/System/Filesystems` owns filesystem
+The installed provider under `/System/Libraries/Filesystems` owns filesystem
 operations. Volume queries and explicit per-file maps use Common V2 where
 the provider advertises the required capabilities. FAT12 Test Media uses
 `FAT12.so` through Common V2 for formatting, file operations and validation.

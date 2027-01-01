@@ -29,7 +29,7 @@ fi
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 chmod 700 "$temp"
-mkdir -m 700 "$temp/Filesystems"
+mkdir -p -m 700 "$temp/Libraries/Filesystems"
 # Exactly the symbol shapes formerly used by EXT and exFAT, with no Common V2.
 # This object must be invisible to discovery and impossible to invoke.
 cat > "$temp/non_v2.c" <<'C'
@@ -44,8 +44,8 @@ __attribute__((visibility("default")))
 const OldApi *infiltrator_filesystem_module_v5(void) { return &old_api; }
 C
 cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
-  "$temp/non_v2.c" -o "$temp/Filesystems/EXT4.so"
-chmod 600 "$temp/Filesystems/EXT4.so"
+  "$temp/non_v2.c" -o "$temp/Libraries/Filesystems/EXT4.so"
+chmod 600 "$temp/Libraries/Filesystems/EXT4.so"
 export IFS_TEST_MODULE_PARENT="$temp"
 "$engine" --list-installed-modules > "$temp/inventory.json"
 if grep -Eq '"format_id"[[:space:]]*:[[:space:]]*"ext4"|"filename"[[:space:]]*:[[:space:]]*"EXT4.so"' \

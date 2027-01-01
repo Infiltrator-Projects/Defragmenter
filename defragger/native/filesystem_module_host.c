@@ -270,7 +270,10 @@ int ifs_filesystem_module_call(const char *format, const char *filename, const c
     }
     int p = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (p < 0 || !trusted(p, 1)) { if (p >= 0) close(p); goto missing; }
-    int d = openat(p, "Filesystems", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC); close(p);
+    int libraries = openat(p, "Libraries", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC); close(p);
+    if (libraries < 0 || !trusted(libraries, 1)) { if (libraries >= 0) close(libraries); goto missing; }
+    int d = openat(libraries, "Filesystems", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    close(libraries);
     if (d < 0 || !trusted(d, 1)) { if (d >= 0) close(d); goto missing; }
     int fd = openat(d, filename, O_RDONLY | O_NOFOLLOW | O_CLOEXEC); close(d);
     if (fd < 0 || !trusted(fd, 0)) { if (fd >= 0) close(fd); goto missing; }
@@ -289,7 +292,7 @@ int ifs_filesystem_module_call(const char *format, const char *filename, const c
     int r = requested ? call(&host, requested, user) : 1;
     dlclose(image); close(fd); return r;
 missing:
-    fprintf(stderr, "Install or update the trusted /System/Filesystems/%s module; %s operations require its SO interface.\n", filename, format);
+    fprintf(stderr, "Install or update the trusted /System/Libraries/Filesystems/%s module; %s operations require its SO interface.\n", filename, format);
     return 1;
 }
 /* Open the authority namespace once. Every path component must be owned
@@ -305,9 +308,15 @@ static int ifs_open_module_directory(void) {
         if (parent >= 0) close(parent);
         return -1;
     }
-    int directory = openat(parent, "Filesystems",
-                           O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    int libraries = openat(parent, "Libraries", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     close(parent);
+    if (libraries < 0 || !trusted(libraries, 1)) {
+        if (libraries >= 0) close(libraries);
+        return -1;
+    }
+    int directory = openat(libraries, "Filesystems",
+                           O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    close(libraries);
     if (directory < 0 || !trusted(directory, 1)) {
         if (directory >= 0) close(directory);
         return -1;
@@ -325,7 +334,7 @@ static int ifs_safe_module_filename(const char *name) {
         if (!((ch >= 'a' && ch <= 'z') ||
               (ch >= 'A' && ch <= 'Z') ||
               (ch >= '0' && ch <= '9') ||
-              ch == '_' || ch == '-' || ch == '.'))
+              ch == '_' || ch == '-' || ch == '.' || ch == '+' || ch == ' '))
             return 0;
     }
     return 1;

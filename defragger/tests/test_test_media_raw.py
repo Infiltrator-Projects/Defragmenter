@@ -40,10 +40,10 @@ def run(*args: object, fails: bool = False,
 
 
 def reject_unavailable_fat(fs: str, parent: Path) -> None:
-    modules = Path(os.environ["IFS_TEST_MODULE_PARENT"]) / "Filesystems"
+    modules = Path(os.environ["IFS_TEST_MODULE_PARENT"]) / "Libraries" / "Filesystems"
     with tempfile.TemporaryDirectory(prefix="missing-module-", dir=parent) as temporary:
         work = Path(temporary)
-        directory = work / "Filesystems"
+        directory = work / "Libraries" / "Filesystems"
         directory.mkdir(mode=0o755)
         module = directory / (fs.upper() + ".so")
         image = work / "unchanged.img"

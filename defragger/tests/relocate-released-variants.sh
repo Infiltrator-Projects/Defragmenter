@@ -21,7 +21,7 @@ providers=(sysv ofs ffs pfs3 vmfs cpm hfsplus qnx6 minix1 minix2 sfs sfs2)
 COMMON_INCLUDE_DIR="$common" bash "$boot/tests/released-readers.sh" "$work/drivers" "${providers[@]}"
 source "$boot/tests/released-variants.sh"
 export IFS_TEST_MODULE_PARENT="$work/drivers/installed"
-mkdir -m700 -p "$IFS_TEST_MODULE_PARENT/Filesystems"
+mkdir -p -m 700 -p "$IFS_TEST_MODULE_PARENT/Libraries/Filesystems"
 payload=$work/drivers/random.bin
 volume=$work/target.img
 check_one() {
@@ -76,7 +76,7 @@ check_one() {
 for id in "${providers[@]}"; do
     so=$(echo "$work/drivers/$id/"*.so)
     [[ -f $so && ! -L $so ]]
-    install -m 700 "$so" "$IFS_TEST_MODULE_PARENT/Filesystems/"
+    install -m 700 "$so" "$IFS_TEST_MODULE_PARENT/Libraries/Filesystems/"
 done
 "$engine" --list-installed-modules > "$work/installed.json"
 python3 - "$work/installed.json" <<'PY'

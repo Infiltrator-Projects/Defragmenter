@@ -39,7 +39,7 @@ int main()
         1000U);
     ok = check(
              mapper.executable ==
-                 "/System/Commands/Defragmenter/defragmenter-mapper" &&
+                 "/System/Commands/Defragmenter/Mapper" &&
                  mapper.arguments == std::vector<std::string>{
                      "/dev/sda2", "--fstype", "ext4", "--cells", "4096"},
              "exact read-only mapper contract is accepted") && ok;

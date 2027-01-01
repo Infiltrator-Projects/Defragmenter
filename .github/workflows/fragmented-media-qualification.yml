@@ -226,12 +226,12 @@ jobs:
           set -euo pipefail
           bash defragger/tests/qualify_release.sh stage "$FORMAT"
           if [ "$MODULE" = auto ]; then
-            mapfile -t modules < <(find pkg/System/Filesystems -maxdepth 1 -type f -name '*.so')
+            mapfile -t modules < <(find pkg/System/Libraries/Filesystems -maxdepth 1 -type f -name '*.so')
             test "${#modules[@]}" -eq 1
             MODULE=$(basename "${modules[0]}")
           fi
-          sudo install -d -m 0755 /System/Filesystems
-          sudo install -m 0644 "pkg/System/Filesystems/$MODULE" "/System/Filesystems/$MODULE"
+          sudo install -d -m 0755 /System/Libraries/Filesystems
+          sudo install -m 0644 "pkg/System/Libraries/Filesystems/$MODULE" "/System/Libraries/Filesystems/$MODULE"
           sudo env DESTDIR="" cmake --install defragger/build-media
       - name: Create and verify genuine fragmented media through the production worker
         env:

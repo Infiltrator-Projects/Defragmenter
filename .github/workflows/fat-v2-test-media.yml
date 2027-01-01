@@ -30,25 +30,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p module-root/Filesystems
+          mkdir -p module-root/Libraries/Filesystems
           sudo install -d -m 1777 /Temporary
           export TMPDIR=/Temporary TMP=/Temporary TEMP=/Temporary
           for bits in 12 16 32; do
             case "$bits" in
-              12) version=1.0.4 ;;
-              16) version=1.0.2 ;;
-              32) version=0.1.27 ;;
+              12) version=1.0.13 ;;
+              16) version=1.0.12 ;;
+              32) version=0.1.38 ;;
             esac
             repo="Infiltrator-Projects/Filesystem-FAT$bits"
-            asset="infiltrator-filesystem-fat${bits}_${version}_amd64.deb"
+            asset="filesystem-fat${bits}_${version}_amd64.deb"
             mkdir -p "dist/$bits" "pkg/$bits"
             gh release download "v$version" -R "$repo" -p "$asset" -D "dist/$bits"
-            test "$(dpkg-deb -f "dist/$bits/$asset" Package)" = "infiltrator-filesystem-fat$bits"
+            test "$(dpkg-deb -f "dist/$bits/$asset" Package)" = "filesystem-fat$bits"
             test "$(dpkg-deb -f "dist/$bits/$asset" Version)" = "$version"
             test "$(dpkg-deb -f "dist/$bits/$asset" Architecture)" = amd64
             dpkg-deb -x "dist/$bits/$asset" "pkg/$bits"
-            install -m 0644 "pkg/$bits/System/Filesystems/FAT$bits.so" "module-root/Filesystems/FAT$bits.so"
-            sha256sum "dist/$bits/$asset" "module-root/Filesystems/FAT$bits.so"
+            install -m 0644 "pkg/$bits/System/Libraries/Filesystems/FAT$bits.so" "module-root/Libraries/Filesystems/FAT$bits.so"
+            sha256sum "dist/$bits/$asset" "module-root/Libraries/Filesystems/FAT$bits.so"
           done
       - name: Build production mapper and isolated Common V2 consumers
         run: |

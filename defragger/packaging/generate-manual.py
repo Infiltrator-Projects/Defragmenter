@@ -224,7 +224,7 @@ def guide(version):
                 [
                     "Choose a disposable disk",
                     [
-                        "Run /Programs/defragmenter-test-media and select the correct physical sacrificial disk. The '1. Build test disk' action destroys its existing partitions and data.",
+                        "Run /Programs/Defragmenter Test Media and select the correct physical sacrificial disk. The '1. Build test disk' action destroys its existing partitions and data.",
                         "Only eligible installed Common V2 filesystem creators enter the layout. Build formats and populates the selected sacrificial disk directly; development image tests are not part of the installed application."
                     ]
                 ],
@@ -276,7 +276,7 @@ def guide(version):
                 [
                     "Installed ownership",
                     [
-                        "Independent filesystem engines are installed under /System/Filesystems as individually versioned .so files. Private application workers belong instead under /System/Commands/Defragmenter.",
+                        "Independent filesystem engines are installed under /System/Libraries/Filesystems as individually versioned .so files. Private application workers belong instead under /System/Commands/Defragmenter.",
                         "Module identity, filesystem type, capabilities, ABI, ownership and trust path must match before it can perform an operation."
                     ]
                 ],
@@ -302,7 +302,7 @@ def guide(version):
                 [
                     "Application layout",
                     [
-                        "The generic Debian package installs /Programs/defragmenter and /Programs/defragmenter-test-media plus a single searchable user manual in /System/Resources/Documentation/Defragmenter.pdf.",
+                        "The generic Debian package installs /Programs/Defragmenter and /Programs/Defragmenter Test Media plus a single searchable user manual in /System/Resources/Manuals/Programs/Defragmenter.pdf.",
                         "The obsolete documentation subfolder is retired only when empty; unrelated user content is preserved."
                     ]
                 ],

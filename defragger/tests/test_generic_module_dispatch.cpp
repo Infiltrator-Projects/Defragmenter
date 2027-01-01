@@ -31,7 +31,7 @@ static bool module_name(std::string_view name)
         name.substr(name.size()-3U) != ".so") return false;
     for (const unsigned char c : name)
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'))
+              (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ' ' || c == '+'))
             return false;
     return true;
 }

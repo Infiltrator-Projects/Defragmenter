@@ -102,7 +102,7 @@ int main(int argc, char **argv)
     int result = 1;
     if (snprintf(root, sizeof(root), "%s/no-modules", work) >=
         (int)sizeof(root) ||
-        snprintf(directory, sizeof(directory), "%s/Filesystems", root) >=
+        snprintf(directory, sizeof(directory), "%s/Libraries/Filesystems", root) >=
         (int)sizeof(directory) ||
         snprintf(image, sizeof(image), "%s/media.img", work) >=
         (int)sizeof(image))

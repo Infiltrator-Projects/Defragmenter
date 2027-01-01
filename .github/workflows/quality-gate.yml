@@ -177,19 +177,19 @@ jobs:
             fi
             root=$(mktemp -d)
             dpkg-deb -x "$package" "$root"
-            test -x "$root/Programs/defragmenter-test-media"
-            if grep -aFil -- sfdisk "$root/Programs/defragmenter-test-media" "$root/Programs/defragmenter"; then
+            test -x "$root/Programs/Defragmenter Test Media"
+            if grep -aFil -- sfdisk "$root/Programs/Defragmenter Test Media" "$root/Programs/Defragmenter"; then
               echo "External partitioner found in the release" >&2
               exit 1
             fi
             echo "No sfdisk reference in either packaged executable for $(dpkg-deb -f "$package" Version)"
-            test -x "$root/Programs/defragmenter"
-            test -f "$root/System/Resources/Documentation/Defragmenter.pdf"
-            test ! -e "$root/System/Filesystems/Defragmenter"
-            "$root/Programs/defragmenter-test-media" --version | grep -F "$version"
-            ldd "$root/Programs/defragmenter-test-media" > "$root/linkage.txt"
+            test -x "$root/Programs/Defragmenter"
+            test -f "$root/System/Resources/Manuals/Programs/Defragmenter.pdf"
+            test ! -e "$root/System/Libraries/Filesystems/Defragmenter"
+            "$root/Programs/Defragmenter Test Media" --version | grep -F "$version"
+            ldd "$root/Programs/Defragmenter Test Media" > "$root/linkage.txt"
             if grep -F "not found" "$root/linkage.txt"; then exit 1; fi
-            if strings -a "$root/Programs/defragmenter-test-media" | grep -E 'defragmenter-provider-check[.]|defragmenter-recovery[.]|defragmenter-test-media[.]XXXXXX'; then
+            if strings -a "$root/Programs/Defragmenter Test Media" | grep -E 'defragmenter-provider-check[.]|defragmenter-recovery[.]|defragmenter-test-media[.]XXXXXX'; then
               echo "Development fixtures present in packaged application" >&2
               exit 1
             fi

@@ -57,11 +57,11 @@ jobs:
       - name: Validate actual source-owned FFS mapping and strict no-writer refusal
         run: |
           set -euo pipefail
-          mkdir -p defragger/build/v2-modules/Filesystems
+          mkdir -p defragger/build/v2-modules/Libraries/Filesystems
           image="$PWD/defragger/build/ffs-real.img"
           /tmp/ffs-v2/ffs-fixture-test --output "$image"
           test -s "$image"
-          install -m 0644 /tmp/ffs-v2/FFS.so defragger/build/v2-modules/Filesystems/FFS.so
+          install -m 0644 /tmp/ffs-v2/FFS.so defragger/build/v2-modules/Libraries/Filesystems/FFS.so
           export IFS_TEST_MODULE_PARENT="$PWD/defragger/build/v2-modules"
           consumer="$PWD/defragger/build/defragmenter-operation-engine-v2-test"
           file='/Defragmenter-TestData/fragmented-files/fragmented-00.bin'
@@ -95,7 +95,7 @@ jobs:
             echo "ERROR: FFS MAP-only SO accepted unqualified mutation" >&2; exit 1
           fi
           test "$old" = "$(sha256sum "$image" | cut -d' ' -f1)"
-          mkdir -p defragger/build/empty-ffs-root/Filesystems
+          mkdir -p defragger/build/empty-ffs-root/Libraries/Filesystems
           if IFS_TEST_MODULE_PARENT="$PWD/defragger/build/empty-ffs-root" \
               "$worker" map "$image" --path="$file"; then
             echo "ERROR: installed AFFS worker used V1 after missing Common V2 provider" >&2; exit 1

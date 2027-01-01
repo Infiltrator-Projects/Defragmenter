@@ -49,9 +49,9 @@ set(INFILTRATR_COMMON_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/shared/infiltratr-common")
 set(INFILTRATR_COMMON_URL
     "https://github.com/Infiltrator-Projects/Libraries.git")
-set(INFILTRATR_COMMON_EXPECTED_VERSION "1.19.98")
+set(INFILTRATR_COMMON_EXPECTED_VERSION "1.19.100")
 set(INFILTRATR_COMMON_EXPECTED_COMMIT
-    "40229eeab44333eb49039826aca43e6e70e5259b")
+    "723228db177551da3464b5fcd445992bf20c74c9")
 
 if(NOT EXISTS "${INFILTRATR_COMMON_DIR}/VERSION")
     find_program(LD_GIT_EXECUTABLE git REQUIRED)
@@ -516,7 +516,7 @@ if(BUILD_TESTING AND OFS_DEFRAG_TEST_MODULE_PARENT)
         defragmenter-core OpenSSL::Crypto ${CMAKE_DL_LIBS})
     # Exercise the *actual universal engine* against independent strict
     # Common V2 filesystem SOs in a disposable, user-owned module root.
-    # Production continues to require root-owned /System/Filesystems.
+    # Production continues to require root-owned /System/Libraries/Filesystems.
     add_executable(defragmenter-operation-engine-v2-test
         native/operation_engine.cpp)
     target_include_directories(defragmenter-operation-engine-v2-test PRIVATE
@@ -539,7 +539,7 @@ if(BUILD_TESTING AND OFS_DEFRAG_TEST_MODULE_PARENT)
     target_link_libraries(defragmenter-mapper-v2-test PRIVATE
         defragmenter-runtime-cpp defragmenter-filesystem-module-test-host)
 
-    # Test-only SO lookup is isolated from the installed /System/Filesystems.
+    # Test-only SO lookup is isolated from the installed /System/Libraries/Filesystems.
     add_executable(defragmenter-exfat-test-worker native/exfat_module_loader.c)
     target_include_directories(defragmenter-exfat-test-worker PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/native"
@@ -644,11 +644,9 @@ endif()
 
 # Native C++ application services are the only mapper, operation dispatcher
 # and privileged helper in both source and installed application.
-install(TARGETS
-        defragmenter-operation-engine-cpp
-        defragmenter-mapper-cpp
-        defragmenter-privileged-helper-cpp
-        RUNTIME DESTINATION /System/Commands/Defragmenter)
+install(PROGRAMS "$<TARGET_FILE:defragmenter-mapper-cpp>" DESTINATION "/System/Commands/Defragmenter" RENAME "Mapper")
+install(PROGRAMS "$<TARGET_FILE:defragmenter-operation-engine-cpp>" DESTINATION "/System/Commands/Defragmenter" RENAME "Operation Engine")
+install(PROGRAMS "$<TARGET_FILE:defragmenter-privileged-helper-cpp>" DESTINATION "/System/Commands/Defragmenter" RENAME "Privileged Helper")
 
 # The installed product is native C/C++. The retired Python presentation
 # tree remains source/test material only and is never installed at runtime.
@@ -660,11 +658,11 @@ install(FILES packaging/io.github.defragmenter.png
         DESTINATION share/app-install/icons
         RENAME defragmenter.png)
 install(FILES packaging/io.github.defragmenter.png
-        DESTINATION /System/Resources/Icons
-        RENAME defragmenter.png)
-install(DIRECTORY gui/ui/art
-        DESTINATION /System/Resources/Themes/Defragmenter
-        FILES_MATCHING PATTERN "*.jpg")
+        DESTINATION /System/Resources/Icons/Programs
+        RENAME Defragmenter.png)
+install(FILES "gui/ui/art/hero-landscape.jpg" DESTINATION "/System/Resources/Themes/Defragmenter" RENAME "Hero Landscape.jpg")
+install(FILES "gui/ui/art/sidebar-workbench.jpg" DESTINATION "/System/Resources/Themes/Defragmenter" RENAME "Sidebar Workbench.jpg")
+install(FILES "gui/ui/art/drive-ssd.jpg" DESTINATION "/System/Resources/Themes/Defragmenter" RENAME "SSD Drive.jpg")
 
 # The package builder creates one illustrated PDF, embedding the complete GPL
 # licence, in the shared flat Documentation directory. Source docs remain in Git.

@@ -50,7 +50,7 @@ cmake --build "$BUILD" -j"$BUILD_JOBS_EFFECTIVE"
 DESTDIR="$STAGE/root" cmake --install "$BUILD"
 
 # Install the versioned, CI-qualified manual without running a generator.
-DOC_ROOT="$STAGE/root/System/Resources/Documentation"
+DOC_ROOT="$STAGE/root/System/Resources/Manuals/Programs"
 mkdir -p "$DOC_ROOT"
 install -m 0644 "$ROOT/packaging/Defragmenter.pdf" "$DOC_ROOT/Defragmenter.pdf"
 [ "$(head -c 5 "$DOC_ROOT/Defragmenter.pdf")" = '%PDF-' ] || {
@@ -66,7 +66,7 @@ install -m 0644 "$ROOT/packaging/Defragmenter.pdf" "$DOC_ROOT/Defragmenter.pdf"
 # The native OS keeps all launchable programs directly in /Programs.
 # Defragmenter's private executables live in /System/Commands/Defragmenter,
 # not in the OS-owned filesystem implementation namespace.
-for program in defragmenter defragmenter-test-media; do
+for program in Defragmenter "Defragmenter Test Media"; do
     [ -x "$STAGE/root/Programs/$program" ] || {
         printf "Missing /Programs/%s from package stage\n" "$program" >&2
         exit 1
@@ -81,7 +81,7 @@ done
 [ ! -e "$STAGE/root/Programs/defragmenter-desktop" ] || {
     echo 'Unapproved third Defragmenter executable' >&2; exit 1;
 }
-[ ! -e "$STAGE/root/System/Filesystems/Defragmenter" ] || {
+[ ! -e "$STAGE/root/System/Libraries/Filesystems/Defragmenter" ] || {
     echo 'Defragmenter private programs must not be filesystem drivers' >&2; exit 1;
 }
 # The old Linux private application roots must not remain in this package.
@@ -92,11 +92,11 @@ for old in usr/lib/defragmenter usr/share/doc/defragmenter; do
     }
 done
 for resource in \
-    System/Commands/Defragmenter/defragmenter-mapper \
-    System/Commands/Defragmenter/defragmenter-operation-engine \
-    System/Commands/Defragmenter/defragmenter-privileged-helper \
-    System/Resources/Documentation/Defragmenter.pdf \
-    System/Resources/Themes/Defragmenter/art/hero-landscape.jpg
+    System/Commands/Defragmenter/Mapper \
+    "System/Commands/Defragmenter/Operation Engine" \
+    "System/Commands/Defragmenter/Privileged Helper" \
+    System/Resources/Manuals/Programs/Defragmenter.pdf \
+    "System/Resources/Themes/Defragmenter/Hero Landscape.jpg"
 do
     [ -f "$STAGE/root/$resource" ] || {
         printf 'Missing required native system resource: %s\n' "$resource" >&2
@@ -113,13 +113,13 @@ fi
 
 # Menu launchers must point to canonical native artwork. Nemo's icon for
 # an executable file is a separate per-user metadata concern.
-grep -Fxq 'Icon=/System/Resources/Icons/defragmenter.png' \
+grep -Fxq 'Icon=/System/Resources/Icons/Programs/Defragmenter.png' \
     "$ROOT/packaging/io.github.defragmenter.desktop"
-grep -Fxq 'Icon=/System/Resources/Icons/defragmenter.png' \
+grep -Fxq 'Icon=/System/Resources/Icons/Programs/Defragmenter.png' \
     "$ROOT/packaging/io.github.defragmenter.TestMedia.desktop"
 SOURCE_ICON="$ROOT/packaging/io.github.defragmenter.png"
 for INSTALLED_ICON in \
-    "$STAGE/root/System/Resources/Icons/defragmenter.png" \
+    "$STAGE/root/System/Resources/Icons/Programs/Defragmenter.png" \
     "$STAGE/root/usr/share/icons/hicolor/96x96/apps/io.github.defragmenter.png" \
     "$STAGE/root/usr/share/app-install/icons/defragmenter.png"
 do
@@ -134,7 +134,7 @@ if find "$STAGE/root" -type f -name 'mb_corpo_*.ttf' | grep -q .; then
     exit 1
 fi
 install -D -m 0755 "$ROOT/packaging/ensure-native-fonts.sh" \
-    "$STAGE/root/System/Commands/defragmenter-ensure-fonts"
+    "$STAGE/root/System/Commands/Defragmenter/Ensure Fonts"
 
 mkdir -p "$STAGE/root/DEBIAN"
 INSTALLED_SIZE=$(du -sk "$STAGE/root/usr" "$STAGE/root/Programs" "$STAGE/root/System" | awk '{sum += $1} END {print sum}')
@@ -160,7 +160,7 @@ INSTALLED_SIZE=$(du -sk "$STAGE/root/usr" "$STAGE/root/Programs" "$STAGE/root/Sy
 cat >"$STAGE/root/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
-/System/Commands/defragmenter-ensure-fonts
+"/System/Commands/Defragmenter/Ensure Fonts"
 # Debian retires the two package-owned legacy files on upgrade. Remove only
 # the now-empty folder; preserve any unrelated user files in it.
 rmdir -- /System/Resources/Documentation/Defragmenter 2>/dev/null || true

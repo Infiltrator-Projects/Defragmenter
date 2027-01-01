@@ -15,7 +15,7 @@ target_compile_definitions(defragmenter-desktop PRIVATE
 target_link_libraries(defragmenter-desktop PRIVATE
     defragmenter-runtime-cpp PkgConfig::GTK3)
 set_target_properties(defragmenter-desktop PROPERTIES OUTPUT_NAME defragmenter)
-install(TARGETS defragmenter-desktop RUNTIME DESTINATION /Programs)
+install(PROGRAMS "$<TARGET_FILE:defragmenter-desktop>" DESTINATION "/Programs" RENAME "Defragmenter")
 
 add_library(defragmenter-test-media-core STATIC
     test_media/test_media_core.c
@@ -50,7 +50,7 @@ target_compile_definitions(defragmenter-test-media PRIVATE
 target_link_libraries(defragmenter-test-media PRIVATE
     defragmenter-test-media-core PkgConfig::GTK3 OpenSSL::Crypto)
 
-install(TARGETS defragmenter-test-media RUNTIME DESTINATION /Programs)
+install(PROGRAMS "$<TARGET_FILE:defragmenter-test-media>" DESTINATION "/Programs" RENAME "Defragmenter Test Media")
 install(FILES packaging/io.github.defragmenter.TestMedia.desktop
         DESTINATION share/applications)
 

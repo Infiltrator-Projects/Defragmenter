@@ -31,10 +31,10 @@ int main(int argc,char**argv){
         const std::string package=read(root/"cmake/project.cmake");
         const std::string runner=read(root/"packaging/local-run-header.sh.in");
         const std::string gui=read(root/"native/desktop.cpp");
-        includes(desktop,"Exec=/Programs/defragmenter","Desktop launcher");
-        includes(desktop,"TryExec=/Programs/defragmenter","Desktop launcher");
-        includes(desktop,"Icon=/System/Resources/Icons/defragmenter.png","Desktop launcher");
-        includes(media,"Icon=/System/Resources/Icons/defragmenter.png","Test Media launcher");
+        includes(desktop,"Exec=/Programs/Defragmenter","Desktop launcher");
+        includes(desktop,"TryExec=/Programs/Defragmenter","Desktop launcher");
+        includes(desktop,"Icon=/System/Resources/Icons/Programs/Defragmenter.png","Desktop launcher");
+        includes(media,"Icon=/System/Resources/Icons/Programs/Defragmenter.png","Test Media launcher");
         excludes(desktop,"CheckUpdates","Desktop launcher");
         excludes(desktop,"--check-updates","Desktop launcher");
         includes(cmake,"OUTPUT_NAME defragmenter","Test Media build");

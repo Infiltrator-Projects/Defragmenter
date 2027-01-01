@@ -28,7 +28,7 @@ revision=$(dpkg-deb -f "$work/$asset" X-Infiltrator-Source-Revision)
 [[ -z $revision || $revision == "$source" ]]
 dpkg-deb -x "$work/$asset" "$work/pkg"
 export IFS_TEST_MODULE_PARENT="$work/pkg/System"
-mapfile -t drivers < <(find "$IFS_TEST_MODULE_PARENT/Filesystems" -maxdepth 1 -name '*.so')
+mapfile -t drivers < <(find "$IFS_TEST_MODULE_PARENT/Libraries/Filesystems" -maxdepth 1 -name '*.so')
 test "${#drivers[@]}" = 1
 so=${drivers[0]}
 test -s "$so" && test ! -L "$so" || exit 1
@@ -50,7 +50,7 @@ if [[ $mode == stage ]]; then
   name=$(basename "$so")
   [[ $name =~ ^[A-Za-z0-9_+-]+\.so$ && ( ${MODULE:?} == auto || $MODULE == "$name" ) ]]
   mkdir -m 700 pkg
-  install -D -m 0644 "$so" "pkg/System/Filesystems/$name"
+  install -D -m 0644 "$so" "pkg/System/Libraries/Filesystems/$name"
   echo "STAGED_PROVIDER $id $tag $source $binary"
   exit 0
 fi

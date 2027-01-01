@@ -11,7 +11,7 @@ Current contracts are organised by **responsibility**, not by alpha release numb
 - [Validation](VALIDATION.md) — automated, destructive-path, recovery and physical evidence.
 - [Technical references](REFERENCES.md) — external format/platform evidence.
 - [UI vision](UI_VISION.md) — desktop design and physical-map rules.
-- Installed user manual — eleven searchable guide pages plus the full GPL appendix, generated at package build time by `defragger/packaging/generate-manual.py` and installed flat at `/System/Resources/Documentation/Defragmenter.pdf`.
+- Installed user manual — eleven searchable guide pages plus the full GPL appendix, generated at package build time by `defragger/packaging/generate-manual.py` and installed flat at `/System/Resources/Manuals/Programs/Defragmenter.pdf`.
 - [Changelog](../CHANGELOG.md) — concise milestones and immutable-history links.
 - [Contributing](../CONTRIBUTING.md) and [Security](../SECURITY.md) — contribution and vulnerability rules.
 

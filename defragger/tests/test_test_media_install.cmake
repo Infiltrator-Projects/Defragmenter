@@ -18,13 +18,13 @@ if(NOT _install_result EQUAL 0)
 endif()
 
 foreach(_path IN ITEMS
-    "Programs/defragmenter-test-media"
-    "Programs/defragmenter"
-    "System/Commands/Defragmenter/defragmenter-mapper"
-    "System/Commands/Defragmenter/defragmenter-operation-engine"
-    "System/Commands/Defragmenter/defragmenter-privileged-helper"
-    "System/Resources/Icons/defragmenter.png"
-    "System/Resources/Themes/Defragmenter/art/hero-landscape.jpg"
+    "Programs/Defragmenter Test Media"
+    "Programs/Defragmenter"
+    "System/Commands/Defragmenter/Mapper"
+    "System/Commands/Defragmenter/Operation Engine"
+    "System/Commands/Defragmenter/Privileged Helper"
+    "System/Resources/Icons/Programs/Defragmenter.png"
+    "System/Resources/Themes/Defragmenter/Hero Landscape.jpg"
     "usr/share/applications/io.github.defragmenter.TestMedia.desktop")
     if(NOT EXISTS "${_root}/${_path}")
         message(FATAL_ERROR "staged Test Media install is missing ${_path}")
@@ -34,7 +34,7 @@ endforeach()
 # Installed Test Media must not contain development-only image creation or
 # recovery fault-injection code. These literals uniquely identify the private
 # disposable-image routines and the old redundant scratch directory.
-file(STRINGS "${_root}/Programs/defragmenter-test-media" _image_fixture_strings
+file(STRINGS "${_root}/Programs/Defragmenter Test Media" _image_fixture_strings
     REGEX "defragmenter-provider-check[.]|defragmenter-recovery[.]|defragmenter-test-media[.]XXXXXX|Disposable Common V2 payload corruption qualification")
 if(_image_fixture_strings)
     message(FATAL_ERROR "Installed Test Media includes development fixture code: ${_image_fixture_strings}")
