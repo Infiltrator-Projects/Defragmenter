@@ -7,7 +7,32 @@ on:
 permissions:
   contents: read
 jobs:
+  # Original Linux EXT exposes extent mapping, without relocation. Its
+  # standalone release is additional to the 48 pinned OS providers.
+  standalone-ext:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Infiltrator-Projects/Filesystem-EXT
+          ref: e180d4f3bcc73bda4bef49130155538a6f44edce
+          persist-credentials: false
+      - name: Check the packaged EXT library, paged extent maps and recovery
+        run: |
+          set -euo pipefail
+          deb=infiltrator-filesystem-ext_1.0.4_amd64.deb
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 --retry-all-errors --max-time 120 \
+            "https://github.com/Infiltrator-Projects/Filesystem-EXT/releases/download/v1.0.4/$deb" -o "$deb"
+          echo "666e2639e75b4e6c79f263dbd268db0d086add48646a2f3f5e9cb658d4920b36  $deb" | sha256sum -c -
+          bash standalone/check-package.sh "$deb" --profile portable
+          dpkg-deb -x "$deb" pkg
+          make build/lifecycle build/geometry
+          for probe in lifecycle geometry; do
+            "build/$probe" "$PWD/pkg/System/Libraries/Filesystems/EXT.so"
+          done
   repository-coverage:
+    needs: standalone-ext
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -37,10 +62,15 @@ jobs:
           grep -Fxq Infiltrator-Projects/Filesystem-SysV-R4 qualified-profiles.txt
           awk '{print "Infiltrator-Projects/" $1}' "$layouts" | cat qualified-profiles.txt - | LC_ALL=C sort -u > formats.txt
           test "$(wc -l < formats.txt)" = 55
-          LC_ALL=C comm -23 qualified-profiles.txt independent.txt > missing-drivers.txt
+          echo Infiltrator-Projects/Filesystem-EXT > standalone-profiles.txt
+          cat qualified-profiles.txt standalone-profiles.txt | LC_ALL=C sort -u > tested-drivers.txt
+          cat formats.txt standalone-profiles.txt | LC_ALL=C sort -u > tested-formats.txt
+          test "$(wc -l < tested-drivers.txt)" = 49
+          test "$(wc -l < tested-formats.txt)" = 56
+          LC_ALL=C comm -23 tested-drivers.txt independent.txt > missing-drivers.txt
           if [ -s missing-drivers.txt ]; then cat missing-drivers.txt >&2; exit 1; fi
-          LC_ALL=C comm -23 independent.txt formats.txt > missing-profiles.txt
-          printf 'Filesystem repositories: %s; driver profiles: %s; disk formats: 55\n' \
+          LC_ALL=C comm -23 independent.txt tested-formats.txt > missing-profiles.txt
+          printf 'Filesystem repositories: %s; OS profiles: %s; standalone EXT: 1; disk formats: 56\n' \
             "$(wc -l < independent.txt)" "$(wc -l < qualified-profiles.txt)"
           if [ -s missing-profiles.txt ]; then
             echo 'Unregistered independent providers (no complete pass):' >&2

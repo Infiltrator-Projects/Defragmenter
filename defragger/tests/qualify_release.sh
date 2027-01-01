@@ -17,7 +17,7 @@ read -r repo id tag digest asset source binary < <(awk -v id="$2" '$2==id' "$pin
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 echo "$repo $tag source=$source"
-curl -fsSL --retry 4 --proto '=https' --proto-redir '=https' --max-time 120 \
+curl -fsSL --retry 4 --retry-all-errors --proto '=https' --proto-redir '=https' --max-time 120 \
   "https://github.com/Infiltrator-Projects/$repo/releases/download/$tag/$asset" -o "$work/$asset"
 echo "$digest  $work/$asset" | sha256sum -c -
 for field in Depends Pre-Depends; do
