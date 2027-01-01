@@ -97,17 +97,18 @@ int main(int argc, char **argv)
     }
     char work[] = "/tmp/defrag-missing-so-XXXXXX";
     if (!mkdtemp(work)) return 1;
-    char root[sizeof(work) + 48U], directory[sizeof(work) + 64U];
+    char root[sizeof(work) + 48U], libraries[sizeof(work) + 64U], directory[sizeof(work) + 80U];
     char image[sizeof(work) + 32U];
     int result = 1;
     if (snprintf(root, sizeof(root), "%s/no-modules", work) >=
         (int)sizeof(root) ||
+        snprintf(libraries, sizeof(libraries), "%s/Libraries", root) >= (int)sizeof(libraries) ||
         snprintf(directory, sizeof(directory), "%s/Libraries/Filesystems", root) >=
         (int)sizeof(directory) ||
         snprintf(image, sizeof(image), "%s/media.img", work) >=
         (int)sizeof(image))
         goto done;
-    if (mkdir(root, 0700) != 0 || mkdir(directory, 0700) != 0)
+    if (mkdir(root, 0700) != 0 || mkdir(libraries, 0700) != 0 || mkdir(directory, 0700) != 0)
         goto done;
     int fd = open(image, O_CREAT | O_EXCL | O_RDWR, 0600);
     if (fd < 0) goto done;
@@ -156,6 +157,7 @@ int main(int argc, char **argv)
 done:
     unlink(image);
     rmdir(directory);
+    rmdir(libraries);
     rmdir(root);
     rmdir(work);
     return result;

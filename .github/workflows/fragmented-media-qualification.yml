@@ -59,19 +59,19 @@ jobs:
             module_file: APFS.so
           - repository: Infiltrator-Projects/Filesystem-Btrfs
             format_id: btrfs
-            module_file: BTRFS.so
+            module_file: Btrfs.so
           - repository: Infiltrator-Projects/Filesystem-exFAT
             format_id: exfat
             module_file: exFAT.so
           - repository: Infiltrator-Projects/Filesystem-EXT2
             format_id: ext2
-            module_file: EXT2.so
+            module_file: ext2.so
           - repository: Infiltrator-Projects/Filesystem-EXT3
             format_id: ext3
-            module_file: EXT3.so
+            module_file: ext3.so
           - repository: Infiltrator-Projects/Filesystem-EXT4
             format_id: ext4
-            module_file: EXT4.so
+            module_file: ext4.so
           - repository: Infiltrator-Projects/Filesystem-FAT12
             format_id: fat12
             module_file: FAT12.so
@@ -89,16 +89,16 @@ jobs:
             module_file: HFS.so
           - repository: Infiltrator-Projects/Filesystem-HFSPlus
             format_id: hfsplus
-            module_file: HFSPLUS.so
+            module_file: HFS+.so
           - repository: Infiltrator-Projects/Filesystem-Minix1
             format_id: minix1
-            module_file: MINIX1.so
+            module_file: Minix 1.so
           - repository: Infiltrator-Projects/Filesystem-Minix2
             format_id: minix2
-            module_file: MINIX2.so
+            module_file: Minix 2.so
           - repository: Infiltrator-Projects/Filesystem-Minix3
             format_id: minix3
-            module_file: MINIX3.so
+            module_file: Minix 3.so
           - repository: Infiltrator-Projects/Filesystem-NTFS
             format_id: ntfs
             module_file: NTFS.so
@@ -113,10 +113,10 @@ jobs:
             module_file: SFS.so
           - repository: Infiltrator-Projects/Filesystem-Swap0
             format_id: swap0
-            module_file: SWAP0.so
+            module_file: Swap 0.so
           - repository: Infiltrator-Projects/Filesystem-Swap1
             format_id: swap
-            module_file: SWAP.so
+            module_file: Swap 1.so
           - repository: Infiltrator-Projects/Filesystem-SFS2
             format_id: sfs2
             module_file: SFS2.so
@@ -128,76 +128,76 @@ jobs:
             module_file: UFS2.so
           - repository: Infiltrator-Projects/Filesystem-XFS4
             format_id: xfs4
-            module_file: XFS4.so
+            module_file: XFS 4.so
           - repository: Infiltrator-Projects/Filesystem-XFS5
             format_id: xfs
-            module_file: XFS.so
+            module_file: XFS 5.so
           - repository: Infiltrator-Projects/Filesystem-ZFS
             format_id: zfs
             module_file: ZFS.so
           - repository: Infiltrator-Projects/Filesystem-ADFS
             format_id: adfs
-            module_file: auto
+            module_file: ADFS.so
           - repository: Infiltrator-Projects/Filesystem-Bcachefs
             format_id: bcachefs
-            module_file: auto
+            module_file: bcachefs.so
           - repository: Infiltrator-Projects/Filesystem-BeFS
             format_id: befs
-            module_file: auto
+            module_file: BeFS.so
           - repository: Infiltrator-Projects/Filesystem-BFS
             format_id: bfs
-            module_file: auto
+            module_file: BFS.so
           - repository: Infiltrator-Projects/Filesystem-CPM
             format_id: cpm
-            module_file: auto
+            module_file: CPM.so
           - repository: Infiltrator-Projects/Filesystem-EFS
             format_id: efs
-            module_file: auto
+            module_file: EFS.so
           - repository: Infiltrator-Projects/Filesystem-F2FS
             format_id: f2fs
-            module_file: auto
+            module_file: F2FS.so
           - repository: Infiltrator-Projects/Filesystem-FOS
             format_id: fosfat
-            module_file: auto
+            module_file: Fosfat.so
           - repository: Infiltrator-Projects/Filesystem-GFS2
             format_id: gfs2
-            module_file: auto
+            module_file: GFS2.so
           - repository: Infiltrator-Projects/Filesystem-HPFS
             format_id: hpfs
-            module_file: auto
+            module_file: HPFS.so
           - repository: Infiltrator-Projects/Filesystem-JFS
             format_id: jfs
-            module_file: auto
+            module_file: JFS.so
           - repository: Infiltrator-Projects/Filesystem-NILFS2
             format_id: nilfs2
-            module_file: auto
+            module_file: NILFS2.so
           - repository: Infiltrator-Projects/Filesystem-OCFS2
             format_id: ocfs2
-            module_file: auto
+            module_file: OCFS2.so
           - repository: Infiltrator-Projects/Filesystem-OMFS
             format_id: omfs
-            module_file: auto
+            module_file: OMFS.so
           - repository: Infiltrator-Projects/Filesystem-QNX4
             format_id: qnx4
-            module_file: auto
+            module_file: QNX4.so
           - repository: Infiltrator-Projects/Filesystem-QNX6
             format_id: qnx6
-            module_file: auto
+            module_file: QNX6.so
           - repository: Infiltrator-Projects/Filesystem-ReiserFS
             format_id: reiserfs
-            module_file: auto
+            module_file: ReiserFS.so
           - repository: Infiltrator-Projects/Filesystem-SysV-R4
             format_id: sysv
-            module_file: auto
+            module_file: SysV.so
           - repository: Infiltrator-Projects/Filesystem-UDF
             format_id: udf
-            module_file: auto
+            module_file: UDF.so
           - repository: Infiltrator-Projects/Filesystem-VMFS
             format_id: vmfs
-            module_file: auto
+            module_file: VMFS.so
           - repository: Infiltrator-Projects/Filesystem-VMFS6
             format_id: vmfs6
-            module_file: auto
+            module_file: VMFS6.so
     steps:
       - uses: actions/checkout@v4
         with:

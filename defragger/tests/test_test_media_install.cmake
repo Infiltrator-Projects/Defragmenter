@@ -56,7 +56,7 @@ endforeach()
 file(GLOB_RECURSE _commands RELATIVE "${_root}/System/Commands/Defragmenter"
     "${_root}/System/Commands/Defragmenter/*")
 foreach(_command IN LISTS _commands)
-    if(NOT _command MATCHES "^defragmenter-(mapper|operation-engine|privileged-helper)$")
+    if(NOT _command MATCHES "^(Mapper|Operation Engine|Privileged Helper)$")
         message(FATAL_ERROR "Unexpected installed filesystem consumer: ${_command}")
     endif()
 endforeach()
