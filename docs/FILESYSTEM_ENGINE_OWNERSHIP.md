@@ -34,8 +34,9 @@ mounted volumes with `LockDosList`, `NextDosEntry` and `UnLockDosList`. The
 kernel device number, partition bounds, mount aliases and final exclusive
 open remain independent checks. Labels are display hints.
 
-The installed mapper, operation engine and Test Media use Filesystem.so to
-open `FileSystem.resource`. Only registered Common V2 handlers can run.
+The installed mapper, operation engine and Test Media load `Filesystem.so`
+and call `OpenResource("Filesystem.so")`. Both use the same filename constant.
+Only registered Common V2 handlers can run.
 Removing the registry disables discovery. Removing one driver removes that
 format. A Linux mount or a matching partition label cannot authorise an
 operation. Only isolated unit-test builds allow a private fixture directory

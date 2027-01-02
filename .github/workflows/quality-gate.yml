@@ -65,11 +65,11 @@ jobs:
       - name: Prove all registered missing providers refuse without modifying test media
         run: |
           ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-missing-so$'
-      - name: Stage Filesystem 0.2.0 for the installed desktop
+      - name: Stage Filesystem 0.2.1 for the installed desktop
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Infiltrator-Projects/Filesystem
-          ref: 7ed9f320e2678756db4a0cddd0c888171a42356b
+          ref: c233a92b8c970d92505858cee277a6882e964651
           path: runtime/Filesystem
           persist-credentials: false
       - name: Stage DOS 0.4.0 for the installed desktop

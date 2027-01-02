@@ -38,22 +38,22 @@ static int ld_storage_open(LdStorage *s,int need_dos)
     int dir=ld_library_directory(0);
     int status=IFS_REGISTRY_INCOMPLETE;
     if(dir<0)return status;
-    if(ld_library_open(&s->fs,dir,"Filesystem.so")){
+    if(ld_library_open(&s->fs,dir,IFS_FILESYSTEM_RESOURCE)){
 #ifdef LD_LEGACY_FIXTURE
         struct stat st;
-        if(fstatat(dir,"Filesystem.so",&st,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT){
+        if(fstatat(dir,IFS_FILESYSTEM_RESOURCE,&st,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT){
             close(dir);
             return 0;
         }
 #endif
-        fputs("Filesystem.so missing or unusable. Cannot select a filesystem.\n",stderr);
+        fputs(IFS_FILESYSTEM_RESOURCE " missing or unusable. Cannot select a filesystem.\n",stderr);
         goto done;
     }
 #define FS_LOAD(name) LD_LIBRARY_SYMBOL(s->fs,s,name)
     if(FS_LOAD(OpenResource) || FS_LOAD(ifs_filesystem_from_directory) || FS_LOAD(ifs_filesystem_release) ||
        FS_LOAD(ifs_filesystem_count) || FS_LOAD(ifs_filesystem_get) ||
        FS_LOAD(ifs_filesystem_api) || FS_LOAD(ifs_filesystem_identify)){
-        fputs("Filesystem.so does not provide the required registry interface.\n",stderr);
+        fputs(IFS_FILESYSTEM_RESOURCE " does not provide the required registry interface.\n",stderr);
         goto done;
     }
 #undef FS_LOAD

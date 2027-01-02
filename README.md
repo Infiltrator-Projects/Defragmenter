@@ -20,7 +20,7 @@ A new write operation requires native analysis, target and mounted-overlap check
 
 ## Architecture
 
-Defragmenter uses the operating system’s Amiga-style libraries. Expansion enumerates devices. Filesystem supplies `FileSystem.resource` and the installed filesystem handlers. DOS provides the mounted volume list, a shared handler session, `Info` and `ExNext`. A missing or incompatible handler leaves that format unavailable. Adding a compatible handler does not require rebuilding the application.
+Defragmenter uses the operating system’s Amiga-style libraries. Expansion enumerates devices. Defragmenter loads `Filesystem.so` and calls `OpenResource("Filesystem.so")` to find the installed filesystem handlers. DOS provides the mounted volume list, a shared handler session, `Info` and `ExNext`. A missing or incompatible handler leaves that format unavailable. Adding a compatible handler does not require rebuilding the application.
 
 Intuition manages windows and confirmations. GadTools supplies controls, Graphics draws the allocation map and ASL handles image selection. GTK hosts the desktop. The application retains responsibility for target identity, mounted-volume checks, bounded I/O, privilege handling, cancellation and verification.
 
