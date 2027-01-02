@@ -252,13 +252,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Infiltrator-Projects/Filesystem
-          ref: c233a92b8c970d92505858cee277a6882e964651
+          ref: ea5a15b84a175fe5dbe579e52f1800e340abf81d
           path: runtime/Filesystem
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Infiltrator-Projects/DOS
-          ref: ae3fd016f377f9687e9709fae687b21f06e661e3
+          ref: e9d6780e4c15e2f3673481c1fc218bc76d1e6918
           path: runtime/DOS
           persist-credentials: false
       - name: Build the pinned OS libraries for the production worker

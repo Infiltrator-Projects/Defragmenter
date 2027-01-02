@@ -65,20 +65,25 @@ jobs:
       - name: Prove all registered missing providers refuse without modifying test media
         run: |
           ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-missing-so$'
-      - name: Stage Filesystem 0.2.1 for the installed desktop
+      - name: Stage Filesystem 0.2.2 for the installed desktop
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Infiltrator-Projects/Filesystem
-          ref: c233a92b8c970d92505858cee277a6882e964651
+          ref: ea5a15b84a175fe5dbe579e52f1800e340abf81d
           path: runtime/Filesystem
           persist-credentials: false
-      - name: Stage DOS 0.4.0 for the installed desktop
+      - name: Stage DOS 0.5.0 for the installed desktop
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Infiltrator-Projects/DOS
-          ref: ae3fd016f377f9687e9709fae687b21f06e661e3
+          ref: e9d6780e4c15e2f3673481c1fc218bc76d1e6918
           path: runtime/DOS
           persist-credentials: false
+      - name: Match the bundled DOS header to the pinned public interface
+        run: |
+          set -euo pipefail
+          sed -E 's|^#include <infiltratr/([^>]+)>$|#include "\1"|' runtime/DOS/include/infiltratr/dos.h \
+            | diff -u defragger/native/system/dos.h -
       - name: Stage Expansion 0.3.0 for the installed desktop
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
