@@ -1,6 +1,6 @@
 # Filesystem engine ownership
 
-**Goal:** one authoritative `/System/Filesystems/<FORMAT>.so` per filesystem format, used by consumers rather than copied into Defragmenter. The cross-project [unified module architecture](https://github.com/Infiltrator-Projects/Filesystems/blob/main/docs/UNIFIED_FILESYSTEM_MODULE_ARCHITECTURE.md) sets the intended contract. BOOT uses a generic module bridge; the current Linux kernel still has separate native KOs, and a generic kernel SO bridge must **not** be claimed as implemented.
+**Goal:** one authoritative `/System/Libraries/Filesystems/<FORMAT>.so` per filesystem format, used by consumers rather than copied into Defragmenter. The cross-project [unified module architecture](https://github.com/Infiltrator-Projects/Filesystems/blob/main/docs/UNIFIED_FILESYSTEM_MODULE_ARCHITECTURE.md) sets the intended contract. BOOT uses a generic module bridge; the current Linux kernel still has separate native KOs, and a generic kernel SO bridge must **not** be claimed as implemented.
 
 ## Separation of responsibility
 
@@ -9,6 +9,47 @@ Defragmenter owns its GUI, native application registry, target safety, mounted-o
 **Intended end state:** Defragmenter plans a generic sequence of movements; a filesystem SO translates that plan into *filesystem-valid* operations. The SO must not duplicate the ordinary packing and 10% Growth Defrag decision logic. It must, however, own the mechanism that makes a movement and its metadata references valid. A ZFS copy-on-write transaction is not equivalent to writing a byte range at another offset.
 
 Required modules load only from trusted paths with checked ABI, filesystem identity, ownership and version. A failed, missing or incompatible module **must fail closed**, never select an old private implementation. A working screen or superficially correct allocation map is not evidence that module dispatch happened.
+
+## Identification and validation
+
+`Mapper IMAGE --probe` requests a read-only identity. A unique match reports
+the format, backend, `identified: true` and `validation: "not_requested"`.
+Capabilities describe the provider. The three operation qualification
+flags remain false until their own checks succeed.
+
+`Mapper IMAGE --validate` identifies the filesystem, then runs its original
+strict CORE probe. Exit 0 means that probe passed. Exit 2 with a JSON
+`validation: "failed"` preserves the name, status code and reason. Neither
+command mounts or modifies the target. An allocation request separately
+validates its final target. A provider may still decline a particular
+operation on a recognised volume.
+
+Exit 1 covers a discovery failure. The diagnostic distinguishes no match,
+conflicting signatures, missing providers and incomplete identification.
+`--fstype` restricts the candidate set and cannot force a match. A reserved
+partition without filesystem metadata should have no match.
+
+When `/System/Libraries/Filesystem.so` is installed, Mapper and the
+Operation Engine share its `ifs_filesystem_select_v2` registry. The host
+passes an open provider directory and one read-only target for all votes.
+A rejected or broken registry ends discovery. An installation awaiting
+the library upgrade can still enumerate the same Common V2 callbacks
+locally when the library file is absent.
+
+The Operation Engine inventory exposes `separate_identity` for every
+installed Common V2 module. A provider with only the original table can
+recognise media that pass its original probe.
+
+### Integration test
+
+Configure the test build with `-DBUILD_TESTING=ON` and
+`-DIFS_IDENTITY_MODULE_PARENT=/absolute/path/to/test-root`. Place the 48
+trusted test builds in `Libraries/Filesystems/` beneath that root. Build
+the test targets and run `ctest -R defragmenter-provider-identity-matrix
+--output-on-failure`. The test creates fresh regular images in a temporary
+directory, checks all directed provider pairs, reads each supported format
+choice and injects I/O failures. It also tests blank, ambiguous and damaged
+media. It never formats a device or an existing file.
 
 ## Established migrations
 
@@ -50,7 +91,7 @@ Defrag nor Growth Defrag can be reported as qualified.
 ## Universal discovery transition (November 2026)
 
 The native operation engine uses `--list-installed-modules` to enumerate
-trusted `/System/Filesystems/*.so` objects. It obtains the format identity,
+trusted `/System/Libraries/Filesystems/*.so` objects. It obtains the format identity,
 operation groups and defragmentation capabilities from each Common V2
 descriptor. The generic operation path checks for the advertised operation
 before opening the offline target. Missing modules, conflicting identities,
@@ -85,6 +126,6 @@ The 21-slot Test Media corpus is application-owned as deterministic **test data*
 
 ## Installation distinction
 
-`/System/Filesystems/*.so` holds independently installed filesystem engines. `/System/Commands/Defragmenter/` holds Defragmenter's **private process executables** (operation engine, mapper, format hosts and privileged helper). They have different owners and are not interchangeable. Defragmenter packaging and InfiltratorOS verification both use these paths.
+`/System/Libraries/Filesystems/*.so` holds independently installed filesystem engines. `/System/Commands/Defragmenter/` holds Defragmenter's **private process executables** (operation engine, mapper, format hosts and privileged helper). They have different owners and are not interchangeable. Defragmenter packaging and InfiltratorOS verification both use these paths.
 
 See [Architecture](ARCHITECTURE.md) and [Validation](VALIDATION.md).

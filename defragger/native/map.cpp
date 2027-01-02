@@ -366,7 +366,8 @@ std::string backend_identified_filesystem(
     char format[IFS_FS_MAX_FORMAT_ID+1u]={0},module[64]={0};
     const int result=ifs_filesystem_module_detect_v2(path.c_str(),
         candidates,1u,format,sizeof(format),module,sizeof(module));
-    if(result==-2)throw std::runtime_error("Ambiguous Common V2 provider identity");
+    if(result && result!=IFS_DETECT_ABSENT && result!=IFS_DETECT_UNAVAILABLE)
+        throw std::runtime_error(ifs_detection_reason(result));
     return result==0?std::string(format):std::string{};
 }
 
@@ -389,7 +390,7 @@ Json map_backend(const BackendInfo& backend, const std::string& path,
     char *raw=nullptr;
     if(ifs_filesystem_module_capture_map_v2(format.c_str(),path.c_str(),
           &raw,map_capture_limit(cells))!=0 || !raw)
-        throw std::runtime_error("Common V2 provider could not supply an allocation report");
+        throw std::runtime_error(format+" identified, validation or allocation mapping failed");
     std::unique_ptr<char,decltype(&std::free)> json(raw,&std::free);
     Json result=map_v2_response(backend,Json::parse(json.get()),cells);
     analysis_phase("Preparing allocation map");

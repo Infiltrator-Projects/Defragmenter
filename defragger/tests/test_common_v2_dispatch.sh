@@ -18,6 +18,8 @@ export IFS_TEST_MODULE_PARENT="$root"
 "$engine" --list-installed-modules > "$root/list.json"
 grep -Fq '"format_id":"testv2"' "$root/list.json"
 grep -Fq '"capabilities":31' "$root/list.json"
+# The original CORE table remains valid throughout a rolling V2 upgrade.
+grep -Fq '"separate_identity":false' "$root/list.json"
 
 device="$root/sample.img"
 truncate -s 1048576 "$device"
@@ -118,6 +120,16 @@ cmp "$root/catalogue.json" "$root/auto.json"
 grep -Fq '"id":"testv2"' "$root/backends.json"
 "$mapper" "$device" --probe > "$root/probe.json"
 grep -Fq '"filesystem":"testv2"' "$root/probe.json"
+grep -Fq '"validation":"not_requested"' "$root/probe.json"
+"$mapper" "$device" --validate > "$root/validate.json"
+grep -Fq '"validation":"passed"' "$root/validate.json"
+grep -Fq '"defrag_qualified":false' "$root/validate.json"
+# An installed, broken registry must never trigger a second local election.
+printf invalid > "$root/Libraries/Filesystem.so"
+if "$mapper" "$device" --probe >/dev/null 2>&1; then
+    echo "An unusable installed registry was ignored" >&2; exit 1
+fi
+rm "$root/Libraries/Filesystem.so"
 "$mapper" "$device" --cells 4 > "$root/map.json"
 grep -Fq '"backend_id":"testv2"' "$root/map.json"
 grep -Fq '"unknown_bytes":0' "$root/map.json"

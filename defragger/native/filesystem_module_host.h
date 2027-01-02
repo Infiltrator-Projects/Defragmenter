@@ -34,9 +34,20 @@ int ifs_filesystem_module_find_readonly_v2(const char *, char *, size_t);
 /* Enumerate trusted installed providers; callback strings are borrowed. */
 typedef int (*IfsFilesystemVisitorV2)(void *,const char *,uint64_t,uint64_t,uint64_t);
 int ifs_filesystem_module_visit_v2(IfsFilesystemVisitorV2,void *);
-/* Discover a unique format using CORE.PROBE from all trusted installed SOs. */
+/* A positive identity is a routing result only. All operations revalidate
+ * through the strict CORE probe on their own bound target before use. */
+enum {
+    IFS_DETECT_FAILED = -1, IFS_DETECT_AMBIGUOUS = -2,
+    IFS_DETECT_ABSENT = -3, IFS_DETECT_INCOMPLETE = -4,
+    IFS_DETECT_UNAVAILABLE = -5
+};
+const char *ifs_detection_reason(int status);
+const char *ifs_validation_reason(int status);
+int ifs_filesystem_module_validate_v2(const char *format, const char *filename,
+                                      const char *target, int *status);
+/* Discover one format using the identity extension of installed CORE tables. */
 int ifs_filesystem_module_detect_installed_v2(const char *,char *,size_t,char *,size_t);
-/* Resolve exactly one format from a list using only Common V2 CORE.PROBE. */
+/* Resolve exactly one format from a list using the same provider identity callbacks. */
 int ifs_filesystem_module_detect_v2(const char *,const char *const *,size_t,char *,size_t,char *,size_t);
 int ifs_filesystem_journal_matches(const char *, const char *);
 #endif

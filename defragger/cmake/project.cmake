@@ -800,6 +800,24 @@ if(BUILD_TESTING)
         target_link_libraries(defragmenter-mapper-v2-test PRIVATE
             defragmenter-runtime-cpp defragmenter-common-v2-test-host)
     endif()
+    # Integration with all independently built providers is opt-in.
+    # The helper creates new regular images only and is never installed.
+    set(IFS_IDENTITY_MODULE_PARENT "" CACHE PATH "Test parent containing Libraries/Filesystems")
+    if(IFS_IDENTITY_MODULE_PARENT)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_executable(defragmenter-identity-image tests/identity_image.c)
+        target_include_directories(defragmenter-identity-image PRIVATE "${INFILTRATR_COMMON_DIR}/include")
+        target_compile_definitions(defragmenter-identity-image PRIVATE _FILE_OFFSET_BITS=64)
+        target_compile_options(defragmenter-identity-image PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        target_link_libraries(defragmenter-identity-image PRIVATE ${CMAKE_DL_LIBS})
+        add_test(NAME defragmenter-provider-identity-matrix
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_identity_matrix.py"
+                "$<TARGET_FILE:defragmenter-mapper-v2-test>"
+                "$<TARGET_FILE:defragmenter-operation-engine-v2-test>"
+                "$<TARGET_FILE:defragmenter-identity-image>"
+                "${IFS_IDENTITY_MODULE_PARENT}")
+        set_tests_properties(defragmenter-provider-identity-matrix PROPERTIES TIMEOUT 1200)
+    endif()
     add_test(NAME defragmenter-strict-common-v2-host
         COMMAND /bin/bash
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_common_v2_dispatch.sh"

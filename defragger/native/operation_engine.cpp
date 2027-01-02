@@ -137,9 +137,10 @@ int main(int argc, char** argv) {
     char module_file[64] = {};
     if(filesystem.empty()) {
         char discovered[IFS_FS_MAX_FORMAT_ID+1u]={};
-        if(ifs_filesystem_module_detect_installed_v2(device.c_str(),
-            discovered,sizeof(discovered),module_file,sizeof(module_file))!=0) {
-            std::fputs("No unique installed Common V2 provider recognises this target\n",stderr);
+        const int detection=ifs_filesystem_module_detect_installed_v2(device.c_str(),
+            discovered,sizeof(discovered),module_file,sizeof(module_file));
+        if(detection!=0) {
+            std::fprintf(stderr,"%s\n",ifs_detection_reason(detection));
             return 2;
         }
         filesystem=discovered;

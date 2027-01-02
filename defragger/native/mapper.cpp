@@ -25,7 +25,7 @@ namespace {
 int usage() {
     std::fputs(
         "usage: defragmenter-mapper-cpp "
-        "[PATH] [--fstype TYPE] [--cells N] [--probe] [--list-backends]\n",
+        "[PATH] [--fstype TYPE] [--cells N] [--probe|--validate] [--list-backends]\n",
         stderr);
     return 2;
 }
@@ -62,7 +62,12 @@ defragger::Json probe_result(
     out["backend_id"] = Json(backend.id);
     const auto caps=backend.capabilities;
     out["capabilities"] = Json::unsigned_integer(caps);
+    // Advertised operations describe this provider. No operation on the
+    // selected target is qualified until its own preflight has succeeded.
     out["map_accuracy"] = Json("unverified");
+    out["defrag_qualified"] = Json(false);
+    out["growth_qualified"] = Json(false);
+    out["recovery_qualified"] = Json(false);
     Json::Array supported;
     for(const auto& item:operations) {
         const auto name=item.at("name").string_or();
@@ -84,7 +89,7 @@ int main(int argc, char** argv) {
     std::string filesystem;
     std::size_t cells = 4096U;
     bool list = false;
-    bool probe = false;
+    bool probe = false, validate = false;
 
     for (int index = 1; index < argc; ++index) {
         const std::string token = argv[index];
@@ -94,6 +99,10 @@ int main(int argc, char** argv) {
         }
         if (token == "--list-backends") {
             list = true;
+            continue;
+        }
+        if (token == "--validate") {
+            validate = true;
             continue;
         }
         if (token == "--probe") {
@@ -133,6 +142,7 @@ int main(int argc, char** argv) {
         path = token;
     }
 
+    if ((validate && probe) || (list && (validate || probe))) return usage();
     if (list) {
         std::puts(defragger::registry_manifest_json(2U).c_str());
         return 0;
@@ -157,31 +167,31 @@ int main(int argc, char** argv) {
             const char* requested[]={filesystem.c_str()};
             rc=ifs_filesystem_module_detect_v2(path.c_str(),requested,1u,format,sizeof(format),module,sizeof(module));
         }
-        if(rc)throw std::runtime_error("No unique installed Common V2 provider recognises this target");
+        if(rc)throw std::runtime_error(ifs_detection_reason(rc));
         std::string identified_filesystem(format);
         std::uint64_t flags=0,media=0;
         if(ifs_filesystem_module_operations_v2(format,&flags,&media)!=0)
             throw std::runtime_error("Provider changed during discovery");
         const auto selected=defragger::backend_from_provider(format,flags,media);
         const auto* backend=&selected;
-        if (probe) {
-            if (identified_filesystem.empty()) {
-                identified_filesystem =
-                    defragger::backend_identified_filesystem(*backend, path);
+        if (probe || validate) {
+            auto answer = probe_result(*backend, identified_filesystem);
+            int status = IFS_FS_OK;
+            answer.object()["identified"] = defragger::Json(true);
+            answer.object()["validation"] = defragger::Json("not_requested");
+            if (validate) {
+                if (ifs_filesystem_module_validate_v2(format,module,path.c_str(),&status))
+                    throw std::runtime_error(identified_filesystem + " identified, unable to run validation");
+                answer.object()["validation"] = defragger::Json(status ? "failed" : "passed");
+                answer.object()["validation_code"] = defragger::Json::integer(status);
+                answer.object()["validation_reason"] = defragger::Json(ifs_validation_reason(status));
             }
-            if (identified_filesystem.empty()) {
-                std::fputs(
-                    "The selected backend did not recognise this volume.\n",
-                    stderr);
-                return 2;
-            }
-            std::puts(
-                probe_result(*backend, identified_filesystem).dump().c_str());
-            return 0;
+            std::puts(answer.dump().c_str());
+            return status ? 2 : 0;
         }
         const auto caps=backend->capabilities;
         if ((caps & defragger::CAP_MAP) == 0U) {
-            std::fputs("Defragmenter mapper: allocation mapping is unavailable for this filesystem\n", stderr);
+            std::fprintf(stderr,"Defragmenter mapper: %s identified, allocation mapping is unavailable\n",format);
             return 2;
         }
         defragger::Json result =

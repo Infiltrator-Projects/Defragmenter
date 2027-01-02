@@ -25,28 +25,11 @@ static int ifs_v2_worker_dispatch(int argc,char **argv,
     if(argc<3 || !argv || !argv[0] || !argv[1] || !argv[2] ||
        !*argv[2] || !formats || !count)return 2;
 
-    const char *selected=NULL;
-    char filename[64]={0};
-    unsigned matches=0u;
-    for(size_t i=0u;i<count;++i) {
-        char candidate[64]={0};
-        if(!formats[i] || ifs_filesystem_module_find_readonly_v2(
-            formats[i],candidate,sizeof(candidate))!=0)
-            continue;
-        char *probe[]={argv[0],(char *)"probe-only",argv[2],NULL};
-        if(ifs_filesystem_module_run(formats[i],candidate,3,probe)!=0)
-            continue;
-        if(++matches!=1u) {
-            fputs("Ambiguous Common V2 filesystem provider; refusing operation\n",
-                  stderr);
-            return 1;
-        }
-        selected=formats[i];
-        memcpy(filename,candidate,strlen(candidate)+1u);
-    }
-    if(matches!=1u) {
-        fputs("No compatible Common V2 provider recognises this filesystem\n",
-              stderr);
+    char selected[IFS_FS_MAX_FORMAT_ID+1u]={0},filename[64]={0};
+    const int rc=ifs_filesystem_module_detect_v2(argv[2],formats,count,
+        selected,sizeof(selected),filename,sizeof(filename));
+    if(rc) {
+        fprintf(stderr,"%s\n",ifs_detection_reason(rc));
         return 1;
     }
     if(!strcmp(argv[1],"identify")) {
