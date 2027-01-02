@@ -813,7 +813,7 @@ static void scan_devices(GTask *task, gpointer source, gpointer data, GCancellab
     LdBlockInventory *view = ld_block_inventory(NULL);
     if (view) g_task_return_pointer(task, view, release_device_view);
     else g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED,
-                                 "Cannot read the kernel block device inventory");
+                                 "Cannot discover disks. Check Expansion.so, Filesystem.so and DOS.so and access to the device list.");
 }
 
 static void refresh_devices_finished(GObject *source, GAsyncResult *result, gpointer user_data)

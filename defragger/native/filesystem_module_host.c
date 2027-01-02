@@ -6,6 +6,7 @@
 #include "filesystem_module_host.h"
 #include "filesystem_identity_v2.h"
 #include "filesystem_selector.h"
+#include "system/storage.h"
 #include "filesystem_defrag_abi.h"
 #include "infiltratr/filesystem_module_v2.h"
 #include "infiltratr/filesystem_format_choices_v2.h"
@@ -253,6 +254,15 @@ int ifs_filesystem_journal_matches(const char *path, const char *format) {
     int bytes = snprintf(expected, sizeof(expected), "IFS-DEFRAG-JOURNAL:1:%s\n", format);
     return n >= bytes && bytes > 0 && bytes < (int)sizeof(expected) && !memcmp(first, expected, (size_t)bytes);
 }
+typedef struct {
+    int argc;
+    char **argv;
+    const char *format;
+    FILE **capture;
+    int *validation;
+    LdStorage *storage;
+} Command;
+static int run_common_v2(const IfsDefragHostV2 *,void *,void *);
 int ifs_filesystem_module_call(const char *format, const char *filename, const char *interface,
                                IfsFilesystemCall call, void *user) {
     const char *parent = "/System";
@@ -291,57 +301,29 @@ int ifs_filesystem_module_call(const char *format, const char *filename, const c
         digest_create, digest_update, digest_finish, digest_release, stop_requested, print, snprintf,
         ld_generic_layout_plan, ld_generic_layout_plan_file_extents};
     void *requested = dlsym(image, interface);
-    int r = requested ? call(&host, requested, user) : 1;
+    /* Check the loaded object against the registry again on the final
+     * dispatch. A package replaced between enumeration and use must never
+     * inherit a different module's qualification. */
+    LdStorage storage;
+    int r=1;
+    if(requested && !ld_storage_open(&storage,call==run_common_v2)){
+        IfsFsModuleApiEntryV2 entry=NULL;
+        _Static_assert(sizeof entry==sizeof requested,"module entry width");
+        memcpy(&entry,&requested,sizeof entry);
+        const IfsFsModuleApiV2 *provider=entry ? entry() : NULL;
+        if(provider && (!storage.registry ||
+           ld_storage_provider(&storage,format,filename)==provider)){
+            if(call==run_common_v2)((Command *)user)->storage=&storage;
+            r=call(&host,requested,user);
+            if(call==run_common_v2)((Command *)user)->storage=NULL;
+        } else fputs("The installed filesystem handler changed or is unavailable.\n",stderr);
+        ld_storage_close(&storage);
+    }
     dlclose(image); close(fd); return r;
 missing:
     fprintf(stderr, "Install or update the trusted /System/Libraries/Filesystems/%s module; %s operations require its SO interface.\n", filename, format);
     return 1;
 }
-/* Open the authority namespace once. Every path component must be owned
- * by root and not writable by group/others; symlink traversal is forbidden. */
-static int ifs_open_module_directory(void) {
-    const char *parent_path="/System";
-#ifdef IFS_MODULE_TESTING
-    const char *test_parent=getenv("IFS_TEST_MODULE_PARENT");
-    if(test_parent && *test_parent) parent_path=test_parent;
-#endif
-    int parent = open(parent_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (parent < 0 || !trusted(parent, 1)) {
-        if (parent >= 0) close(parent);
-        return -1;
-    }
-    int libraries = openat(parent, "Libraries", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    close(parent);
-    if (libraries < 0 || !trusted(libraries, 1)) {
-        if (libraries >= 0) close(libraries);
-        return -1;
-    }
-    int directory = openat(libraries, "Filesystems",
-                           O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    close(libraries);
-    if (directory < 0 || !trusted(directory, 1)) {
-        if (directory >= 0) close(directory);
-        return -1;
-    }
-    return directory;
-}
-
-static int ifs_safe_module_filename(const char *name) {
-    const size_t length = strlen(name);
-    if (length < 4u || length > 59u ||
-        strcmp(name + length - 3u, ".so") != 0)
-        return 0;
-    for (size_t n = 0u; n < length; ++n) {
-        const unsigned char ch = (unsigned char)name[n];
-        if (!((ch >= 'a' && ch <= 'z') ||
-              (ch >= 'A' && ch <= 'Z') ||
-              (ch >= '0' && ch <= '9') ||
-              ch == '_' || ch == '-' || ch == '.' || ch == '+' || ch == ' '))
-            return 0;
-    }
-    return 1;
-}
-
 /* Optional provider-owned formatter metadata. Query it while the verified
  * image is loaded and copy only value types out of the provider. A broken
  * enumeration must not hide an otherwise readable installed module. */
@@ -403,164 +385,92 @@ static void print_inventory_choices(const IfsInventoryChoices *choices)
     fputc(']',stdout);
 }
 
-/* Inspect metadata without opening or writing any filesystem target. Never
- * trust a filename as a format identity: that identity comes from the SO's
- * versioned interface. An incompatible module is not a generic provider. */
-static int ifs_probe_module_v2(int directory, const char *name,
-                               char format[IFS_FS_MAX_FORMAT_ID+1u], uint64_t *capabilities,
-                               uint64_t *group_mask, uint64_t *media_caps,
-                               IfsInventoryChoices *choices) {
-    if (!ifs_safe_module_filename(name) || !format || !capabilities || !group_mask)
-        return -1;
-    int fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) return -1;
-    if (!trusted(fd, 0)) { close(fd); return -1; }
-    char path[64];
-    if (snprintf(path, sizeof(path), "/proc/self/fd/%d", fd) >=
-        (int)sizeof(path)) {
-        close(fd);
-        return -1;
-    }
-    void *image = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-    if (!image) { close(fd); return -1; }
-    void *symbol = dlsym(image, IFS_FS_COMMON_EXPORT_V2);
-    IfsFsModuleApiEntryV2 entry = NULL;
-    _Static_assert(sizeof(entry) == sizeof(symbol), "dlsym pointer width");
-    memcpy(&entry, &symbol, sizeof(entry));
-    const IfsFsModuleApiV2 *api = entry ? entry() : NULL;
-    int result = -1;
-    if (api && ifs_fs_api_v2_valid(api, api->format_id) &&
-        (api->runtime_profiles & IFS_FS_PROFILE_HOSTED)) {
-        const IfsFsDefragOpsV2 *defrag =
-            (const IfsFsDefragOpsV2 *)ifs_fs_group_v2(
-                api, IFS_FS_GROUP_DEFRAG);
-        const size_t length = strnlen(api->format_id, IFS_FS_MAX_FORMAT_ID+1u);
-        if (length > 0u && length <= IFS_FS_MAX_FORMAT_ID) {
-            const IfsFsVolumeMediaOpsV2 *media = ifs_fs_volume_media_v2(api);
-            memcpy(format, api->format_id, length + 1u);
-            *capabilities = defrag ? defrag->header.capabilities : 0u;
-            *group_mask = api->group_mask;
-            if (choices) inventory_choices(api,choices);
-            if (media_caps) *media_caps = media ? media->media_capabilities : 0u;
-            result = 0;
-        }
-    }
-    dlclose(image);
-    close(fd);
-    return result;
+enum { IDENTITY_NEGATIVE = -20 };
+#ifdef LD_LEGACY_FIXTURE
+#include "../tests/isolated_provider_fixture.h"
+#endif
+static uint64_t provider_caps(const IfsFsModuleApiV2 *api,uint64_t *media)
+{
+    const IfsFsDefragOpsV2 *ops=(const void *)ifs_fs_group_v2(api,IFS_FS_GROUP_DEFRAG);
+    const IfsFsVolumeMediaOpsV2 *m=ifs_fs_volume_media_v2(api);
+    if(media)*media=m ? m->media_capabilities : 0;
+    return ops ? ops->header.capabilities : 0;
 }
 
 int ifs_filesystem_module_visit_v2(IfsFilesystemVisitorV2 visitor,void *context)
 {
-    if(!visitor)return -1;
-    int directory=ifs_open_module_directory();
-    if(directory<0)return -1;
-    DIR *entries=fdopendir(directory);
-    if(!entries){close(directory);return -1;}
+    LdStorage s;
+    if(!visitor || ld_storage_open(&s,0))return -1;
+#ifdef LD_LEGACY_FIXTURE
+    if(!s.registry)return fixture_visit(visitor,context);
+#endif
     int rc=0;
-    for(;;) {
-        errno=0;
-        struct dirent *item=readdir(entries);
-        if(!item){if(errno)rc=-1;break;}
-        char id[IFS_FS_MAX_FORMAT_ID+1u]={0};
-        uint64_t caps=0u,groups=0u,media=0u;
-        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,&media,NULL))continue;
-        rc=visitor(context,id,caps,groups,media);
-        if(rc)break;
+    for(size_t i=0;i<s.ifs_filesystem_count(s.registry) && !rc;++i){
+        const IfsFsModuleApiV2 *api=s.ifs_filesystem_api(s.registry,i);
+        uint64_t media=0,caps=provider_caps(api,&media);
+        rc=visitor(context,api->format_id,caps,api->group_mask,media);
     }
-    closedir(entries);
+    ld_storage_close(&s);
     return rc;
 }
 
-/* Read-only inventory includes all trusted hosted Common V2 providers, even
- * CORE/VOLUME-only modules. The mutation lookup still requires DEFRAG. */
-int ifs_filesystem_module_list_v2(void) {
-    int directory = ifs_open_module_directory();
-    if (directory < 0) {
-        fputs("{\"schema\":1,\"authority_available\":false,\"modules\":[]}\n", stdout);
+int ifs_filesystem_module_list_v2(void)
+{
+    LdStorage s;
+    if(ld_storage_open(&s,0)){
+        puts("{\"schema\":1,\"authority_available\":false,\"modules\":[]}");
         return 0;
     }
-    DIR *entries = fdopendir(directory);
-    if (!entries) { close(directory); return 1; }
-    int first = 1;
-    fputs("{\"schema\":1,\"authority_available\":true,\"modules\":[", stdout);
-    struct dirent *item;
-    while ((item = readdir(entries)) != NULL) {
-        char format[IFS_FS_MAX_FORMAT_ID+1u];
-        uint64_t capabilities = 0u, groups = 0u;
+#ifdef LD_LEGACY_FIXTURE
+    if(!s.registry)return fixture_list();
+#endif
+    fputs("{\"schema\":1,\"authority_available\":true,\"modules\":[",stdout);
+    for(size_t i=0;i<s.ifs_filesystem_count(s.registry);++i){
+        const IfsHandler *item=s.ifs_filesystem_get(s.registry,i);
+        const IfsFsModuleApiV2 *api=s.ifs_filesystem_api(s.registry,i);
         IfsInventoryChoices choices;
-        if (ifs_probe_module_v2(directory, item->d_name,
-                                format, &capabilities, &groups, NULL, &choices) != 0)
-            continue;
-        if (!first) fputc(',', stdout);
-        first = 0;
-        const int has_defrag =
-            (groups & IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG)) != 0u;
-        printf("{\"format_id\":\"%s\",\"filename\":\"%s\","
+        inventory_choices(api,&choices);
+        printf("%s{\"format_id\":\"%s\",\"filename\":\"%s\","
                "\"abi\":2,\"group_mask\":%llu,\"capabilities\":%llu,"
-               "\"defrag_group\":%s,\"format_choices\":",
-               format, item->d_name, (unsigned long long)groups,
-               (unsigned long long)capabilities,
-               has_defrag ? "true" : "false");
+               "\"defrag_group\":%s,\"format_choices\":",i?",":"",
+               item->format,item->filename,(unsigned long long)item->groups,
+               (unsigned long long)provider_caps(api,NULL),
+               (item->groups&IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG))?"true":"false");
         print_inventory_choices(&choices);
-        printf(",\"separate_identity\":%s",choices.separate_identity ? "true" : "false");
-        fputc('}',stdout);
+        printf(",\"separate_identity\":%s}",item->separate_identity?"true":"false");
     }
-    fputs("]}\n", stdout);
-    closedir(entries);
-    return ferror(stdout) ? 1 : 0;
+    puts("]}");
+    ld_storage_close(&s);
+    return ferror(stdout)?1:0;
 }
 
-/* Resolve by the module's exported format_id, not a guessed name or a host
- * filesystem registry. Duplicate providers fail closed. The dispatcher then
- * loads the returned trusted SO again and revalidates its ABI and identity. */
 static int ifs_filesystem_module_find_selected_v2(
-    const char *format, char *filename, size_t capacity, int require_defrag,
-    uint64_t *actual_capabilities, uint64_t *media_capabilities) {
-    if (!format || !filename || capacity == 0u) return -1;
-    if(!ifs_fs_format_id_valid(format))return -1;
-    int directory = ifs_open_module_directory();
-    if (directory < 0) return -1;
-    DIR *entries = fdopendir(directory);
-    if (!entries) { close(directory); return -1; }
-    char selected[64] = "";
-    unsigned int matches = 0u;
-    uint64_t selected_capabilities = 0u, selected_media = 0u;
-    struct dirent *item;
-    while ((item = readdir(entries)) != NULL) {
-        char discovered[IFS_FS_MAX_FORMAT_ID+1u];
-        uint64_t capabilities = 0u, groups = 0u, media = 0u;
-        if (ifs_probe_module_v2(directory, item->d_name,
-                                discovered, &capabilities, &groups,
-                                &media,NULL) != 0 ||
-            strcmp(discovered, format) != 0)
-            continue;
-        if (++matches != 1u) break;
-        /* The trust/filename probe above already bounds names to 59
-         * characters. Re-check here before copying because dirent names
-         * are externally supplied and -Werror must not permit truncation. */
-        const size_t name_length = strnlen(item->d_name, sizeof(selected));
-        if (name_length == 0u || name_length >= sizeof(selected)) {
-            matches = 2u;
-            break;
-        }
-        memcpy(selected, item->d_name, name_length + 1u);
-        selected_capabilities = capabilities;
-        selected_media = media;
+    const char *format,char *filename,size_t capacity,int require_defrag,
+    uint64_t *actual_capabilities,uint64_t *media_capabilities)
+{
+    if(!format || !ifs_fs_format_id_valid(format) || !filename || !capacity)return -1;
+    *filename=0;
+    LdStorage s;
+    int rc=ld_storage_open(&s,0);
+    if(rc)return rc==IFS_REGISTRY_AMBIGUOUS ? -2 : -1;
+#ifdef LD_LEGACY_FIXTURE
+    if(!s.registry)return fixture_find(format,filename,capacity,require_defrag,
+                                       actual_capabilities,media_capabilities);
+#endif
+    rc=-1;
+    for(size_t i=0;i<s.ifs_filesystem_count(s.registry);++i){
+        const IfsHandler *item=s.ifs_filesystem_get(s.registry,i);
+        if(strcmp(item->format,format))continue;
+        uint64_t caps=provider_caps(s.ifs_filesystem_api(s.registry,i),media_capabilities);
+        size_t n=strlen(item->filename);
+        if((require_defrag && !caps)||!n||n>=capacity)break;
+        memcpy(filename,item->filename,n+1u);
+        if(actual_capabilities)*actual_capabilities=caps;
+        rc=0;
+        break;
     }
-    closedir(entries);
-    const size_t selected_length = strlen(selected);
-    /* Count every trusted provider, including CORE/VOLUME-only modules.
-     * A second owner of the same format is ambiguous even if it lacks
-     * DEFRAG. Filtering it out first would silently choose a writer. */
-    if(matches>1u)return -2; /* duplicate descriptor ownership */
-    if (matches != 1u || (require_defrag && !selected_capabilities) ||
-        selected_length == 0u || selected_length + 1u > capacity)
-        return -1;
-    memcpy(filename, selected, selected_length + 1u);
-    if(actual_capabilities)*actual_capabilities=selected_capabilities;
-    if(media_capabilities)*media_capabilities=selected_media;
-    return 0;
+    ld_storage_close(&s);
+    return rc;
 }
 /* Mutation operations demand a real DEFRAG group. Read-only volume queries
  * can use mounted CORE + VOLUME providers before DEFRAG is implemented. */
@@ -596,7 +506,6 @@ int ifs_filesystem_module_operations_v2(const char *format, uint64_t *defrag, ui
 /* Strict Common V2 provider execution. No format-specific worker, private
  * filesystem ABI, or automatic compatibility fallback is permitted here.
  * This bridge reuses the already exclusive, identity-bound native Target. */
-typedef struct { int argc; char **argv; const char *format; FILE **capture; int *validation; } Command;
 static void *v2_allocate(void *opaque,size_t bytes) {
     (void)opaque;
     return malloc(bytes);
@@ -735,6 +644,8 @@ static int v2_readonly_plan(const IfsFsDefragOpsV2 *defrag,void *volume,
  * from an absent file extent or use a format-specific disk parser. */
 typedef struct {
     const IfsFsCoreOpsV2 *core;
+    LdStorage *storage;
+    IfsDosVolume *dos_volume;
     const IfsFsDefragOpsV2 *defrag;
     const IfsFsHostRuntimeV2 *runtime;
     void *volume;
@@ -791,13 +702,18 @@ static int v2_catalogue_file(V2Catalogue *m,const char *path,uint64_t bytes)
 static int v2_catalogue_directory(V2Catalogue *m,const char *path,unsigned depth)
 {
     if(depth>64u)return -1;
+    uint64_t cursor=0;
     for(uint32_t index=0u;index<1048576u;++index) {
         char name[4096]={0},child[4096];
         IfsFsEntryV2 e={.structure_bytes=sizeof(e),.name=name,
                        .name_capacity=sizeof(name)};
         if(m->runtime->cancelled && m->runtime->cancelled(m->runtime->context))
             return -1;
-        const int rc=m->core->directory_entry(m->volume,path,index,&e);
+        const int rc=
+#ifdef LD_LEGACY_FIXTURE
+            !m->dos_volume ? m->core->directory_entry(m->volume,path,index,&e) :
+#endif
+            m->storage->ExNext(m->dos_volume,path,&cursor,&e);
         if(rc==IFS_FS_END)return 0;
         if(rc!=IFS_FS_OK || ++m->entries>1048576u ||
            !e.name_bytes || e.name_bytes>=sizeof(name) ||
@@ -863,13 +779,14 @@ static int v2_allocation_json(FILE *out,const IfsFsAllocationOpsV2 *ops,
 }
 static int v2_catalogue_json(FILE *out,const IfsFsModuleApiV2 *api,
     const IfsFsCoreOpsV2 *core,const IfsFsDefragOpsV2 *defrag,void *volume,
-    const IfsFsVolumeInfoV2 *info,const IfsFsHostRuntimeV2 *runtime)
+    const IfsFsVolumeInfoV2 *info,const IfsFsHostRuntimeV2 *runtime,
+    LdStorage *storage,IfsDosVolume *dos_volume)
 {
     if(!out || !(core->header.capabilities&IFS_FS_CORE_LIST) ||
        !core->directory_entry || !info->block_bytes ||
        !info->total_bytes || info->total_bytes>runtime->volume_bytes ||
        info->free_bytes>info->total_bytes)return -1;
-    V2Catalogue m={.core=core,.defrag=defrag,.runtime=runtime,
+    V2Catalogue m={.core=core,.storage=storage,.dos_volume=dos_volume,.defrag=defrag,.runtime=runtime,
         .volume=volume,.out=out,.unit=info->block_bytes};
     if(fprintf(out,"{\"filesystem\":\"%s\",\"abi\":2,"
        "\"device_bytes\":%llu,\"file_extents\":[",api->format_id,
@@ -990,7 +907,7 @@ static int offline_report(const Command *command,const IfsFsModuleApiV2 *api,
 
 /* Reserve a negative internal result for an actual negative vote. An
  * access, callback, runtime or loader failure cannot vote against a format. */
-enum { IDENTITY_NEGATIVE = -20 };
+
 
 const char *ifs_detection_reason(int status)
 {
@@ -1200,12 +1117,27 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
     IfsFsVolumeInfoV2 info={0};
     info.structure_bytes=sizeof(info);
     void *volume=NULL;
-    if(core->mount(&h,&volume,&info)!=IFS_FS_OK || !volume) {
-        fputs("Native V2 filesystem mount failed\n",stderr);
-        goto cleanup_target;
+    LdStorage *storage=command->storage;
+    IfsDosVolume *dos_volume=NULL;
+#ifdef LD_LEGACY_FIXTURE
+    if(!storage->registry){
+        if(core->mount(&h,&volume,&info)!=IFS_FS_OK || !volume)goto cleanup_target;
+    } else
+#endif
+    {
+        int status=storage->ifs_dos_mount_handler(storage->registry,&h,api,&dos_volume,&volume);
+        if(status || !volume || !dos_volume){
+            fprintf(stderr,"DOS could not mount %s (%d)\n",command->format,status);
+            goto cleanup_target;
+        }
+        info=*storage->Info(dos_volume);
     }
     if(expected_sysv && info.variant!=expected_sysv) {
-        (void)core->unmount(volume);
+#ifdef LD_LEGACY_FIXTURE
+        if(!dos_volume)(void)core->unmount(volume);
+        else
+#endif
+        (void)storage->ifs_dos_unmount(&dos_volume);
         fputs("System V mount disagrees with the explicit layout\n",stderr);
         goto cleanup_target;
     }
@@ -1229,7 +1161,7 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
 
     } else if(catalogue) {
         extent_output=tmpfile();
-        operation_ok=extent_output && v2_catalogue_json(extent_output,api,core,defrag,volume,&info,&h)==0;
+        operation_ok=extent_output && v2_catalogue_json(extent_output,api,core,defrag,volume,&info,&h,storage,dos_volume)==0;
         if(!operation_ok)fputs("Common V2 file extent catalogue failed\n",stderr);
     } else if(path_map) {
         extent_output=tmpfile();
@@ -1261,7 +1193,12 @@ static int run_common_v2(const IfsDefragHostV2 *services,void *symbol,void *user
         (const IfsFsVolumeOpsV2 *)ifs_fs_group_v2(api,IFS_FS_GROUP_VOLUME);
     if(writable && operation_ok && ops && ops->sync)
         operation_ok=ops->sync(volume)==IFS_FS_OK;
-    if(core->unmount(volume)!=IFS_FS_OK)operation_ok=0;
+#ifdef LD_LEGACY_FIXTURE
+    if(!dos_volume){
+        if(core->unmount(volume)!=IFS_FS_OK)operation_ok=0;
+    } else
+#endif
+    if(storage->ifs_dos_unmount(&dos_volume)!=IFS_FS_OK)operation_ok=0;
     if(writable && v2_sync(&b))operation_ok=0;
     result=operation_ok?0:1;
     /* Publish geometry only after the provider has successfully released its
@@ -1291,7 +1228,7 @@ int ifs_filesystem_module_run(const char *format, const char *filename,
        !strcmp(argv[1],"growth-defrag") || !strcmp(argv[1],"recover"))) {
         ld_stop_clear(); ld_stop_install_handlers(); ld_stop_report_ready();
     }
-    Command command={argc,argv,format,NULL,NULL};
+    Command command={argc,argv,format,NULL,NULL,NULL};
     return ifs_filesystem_module_call(format,filename,
         IFS_FS_COMMON_EXPORT_V2,run_common_v2,&command);
 }
@@ -1310,7 +1247,7 @@ int ifs_filesystem_module_capture_map_v2(const char *format,const char *target,
                   (char *)"map-catalogue",
                   (char *)target,NULL};
     FILE *capture=NULL;
-    Command command={3,argv,format,&capture,NULL};
+    Command command={3,argv,format,&capture,NULL,NULL};
     const int rc=ifs_filesystem_module_call(format,filename,
         IFS_FS_COMMON_EXPORT_V2,run_common_v2,&command);
     int result=-1;
@@ -1340,143 +1277,73 @@ int ifs_filesystem_module_validate_v2(const char *format,const char *filename,
     if(!target || !*target || !status)return -1;
     *status=IFS_FS_INVALID;
     char *argv[]={(char *)"defragmenter-validate",(char *)"validate-only",(char *)target,NULL};
-    Command command={3,argv,format,NULL,status};
+    Command command={3,argv,format,NULL,status,NULL};
     return ifs_filesystem_module_call(format,filename,IFS_FS_COMMON_EXPORT_V2,
                                       run_common_v2,&command);
 }
 
-/* During a staged V2 upgrade the library can be absent. Once installed,
- * the registry is authoritative, including negative and error results.
- * Never retry another selector after it has refused the target. */
+/* Filesystem.so is the only format selector for installed builds. */
 enum { REGISTRY_NOT_INSTALLED = 1 };
 static int registry_select(const char *path,const char *const *formats,size_t count,
                            char *id,size_t id_bytes,char *filename,size_t file_bytes)
 {
-    int dir=ifs_open_module_directory();
-    if(dir<0)return IFS_DETECT_UNAVAILABLE;
-    int fd=openat(dir,"../Filesystem.so",O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
-    if(fd<0) {
-        int result=errno==ENOENT?REGISTRY_NOT_INSTALLED:IFS_DETECT_INCOMPLETE;
-        close(dir);
-        return result;
-    }
-    int result=IFS_DETECT_INCOMPLETE;
-    void *library=NULL;
-    if(!trusted(fd,0))goto done;
-    char file[64];
-    snprintf(file,sizeof(file),"/proc/self/fd/%d",fd);
-    library=dlopen(file,RTLD_NOW|RTLD_LOCAL);
-    if(!library)goto done;
-    void *symbol=dlsym(library,"ifs_filesystem_select_v2");
-    IfsSelectFilesystemV2 selector;
-    _Static_assert(sizeof(selector)==sizeof(symbol),"selector pointer width");
-    memcpy(&selector,&symbol,sizeof(selector));
-    if(!selector)goto done;
-
+    LdStorage s;
+    int rc=ld_storage_open(&s,0);
+    if(rc==IFS_REGISTRY_AMBIGUOUS)return IFS_DETECT_AMBIGUOUS;
+    if(rc==IFS_REGISTRY_UNAVAILABLE)return IFS_DETECT_UNAVAILABLE;
+    if(rc)return IFS_DETECT_INCOMPLETE;
+#ifdef LD_LEGACY_FIXTURE
+    if(!s.registry)return REGISTRY_NOT_INSTALLED;
+#endif
     Context context={0};
     IfsDefragHostV2 services={
         .abi_version=IFS_DEFRAG_ABI_V2,.structure_bytes=sizeof(services),
         .context=&context,.read_at=target_read,.stop_requested=stop_requested
     };
     IfsFilesystemTargetV2 binding={.services=&services};
-    if(target_open(&context,path,0,NULL,0,&binding.target))goto done;
-    IfsFsHostRuntimeV2 runtime;
-    if(!ifs_filesystem_target_runtime_v2(&binding,0,0,&runtime)) {
-        const int rc=selector(dir,&runtime,formats,count,id,id_bytes,filename,file_bytes);
-        if(rc==IFS_FS_OK)result=0;
-        else if(rc==IFS_FS_NOT_FOUND)result=IFS_DETECT_ABSENT;
-        else if(rc==IFS_REGISTRY_AMBIGUOUS)result=IFS_DETECT_AMBIGUOUS;
-        else if(rc==IFS_REGISTRY_UNAVAILABLE)result=IFS_DETECT_UNAVAILABLE;
+    int result=IFS_DETECT_INCOMPLETE;
+    if(!target_open(&context,path,0,NULL,0,&binding.target)){
+        IfsFsHostRuntimeV2 runtime;
+        if(!ifs_filesystem_target_runtime_v2(&binding,0,0,&runtime)){
+            size_t index=SIZE_MAX;
+            rc=s.ifs_filesystem_identify(s.registry,&runtime,formats,count,&index);
+            if(!rc){
+                const IfsHandler *e=s.ifs_filesystem_get(s.registry,index);
+                if(e && strlen(e->format)<id_bytes && strlen(e->filename)<file_bytes){
+                    strcpy(id,e->format);
+                    strcpy(filename,e->filename);
+                    result=0;
+                }
+            } else if(rc==IFS_FS_NOT_FOUND)result=IFS_DETECT_ABSENT;
+            else if(rc==IFS_REGISTRY_AMBIGUOUS)result=IFS_DETECT_AMBIGUOUS;
+            else if(rc==IFS_REGISTRY_UNAVAILABLE)result=IFS_DETECT_UNAVAILABLE;
+        }
+        target_close(&context,&binding.target);
     }
-    target_close(&context,&binding.target);
-done:
-    if(library)dlclose(library);
-    close(fd);
-    close(dir);
+    ld_storage_close(&s);
     return result;
 }
 
-/* Resolve aliases without consulting labels or accepting multiple owners. */
-int ifs_filesystem_module_detect_v2(
-    const char *target,const char *const *candidates,size_t count,
-    char *format,size_t format_capacity,char *filename,size_t filename_capacity)
+int ifs_filesystem_module_detect_v2(const char *target,const char *const *candidates,size_t count,
+                                    char *format,size_t capacity,char *filename,size_t bytes)
 {
-    char match_format[IFS_FS_MAX_FORMAT_ID+1u]={0},match_file[64]={0};
-    unsigned matches=0u,eligible=0u;
-    if(!target || !*target || !candidates || !count || !format ||
-       !format_capacity || !filename || !filename_capacity)return -1;
-    format[0]=filename[0]='\0';
-    const int selected=registry_select(target,candidates,count,format,format_capacity,filename,filename_capacity);
-    if(selected!=REGISTRY_NOT_INSTALLED)return selected;
-    for(size_t i=0;i<count;++i) {
-        char found[64]={0};
-        if(!ifs_fs_format_id_valid(candidates[i]))return -1;
-        const int lookup=ifs_filesystem_module_find_readonly_v2(candidates[i],found,sizeof(found));
-        if(lookup==-2)return -2;
-        if(lookup!=0)continue;
-        char *argv[]={(char *)"defragmenter-v2-probe",(char *)"probe-only",(char *)target,NULL};
-        ++eligible;
-        const int vote=ifs_filesystem_module_run(candidates[i],found,3,argv);
-        if(vote==IDENTITY_NEGATIVE)continue;
-        if(vote!=0)return IFS_DETECT_INCOMPLETE;
-        if(++matches!=1u)return -2;
-        memcpy(match_format,candidates[i],strlen(candidates[i])+1u);
-        memcpy(match_file,found,strlen(found)+1u);
-    }
-    if(!eligible)return IFS_DETECT_UNAVAILABLE;
-    if(!matches)return IFS_DETECT_ABSENT;
-    if(matches!=1u || strlen(match_file)+1u>filename_capacity ||
-       strlen(match_format)+1u>format_capacity)return -1;
-    memcpy(format,match_format,strlen(match_format)+1u);
-    memcpy(filename,match_file,strlen(match_file)+1u);
-    return 0;
+    if(!target || !*target || !candidates || !count || !format || !capacity || !filename || !bytes)return -1;
+    *format=*filename=0;
+    int rc=registry_select(target,candidates,count,format,capacity,filename,bytes);
+#ifdef LD_LEGACY_FIXTURE
+    if(rc==REGISTRY_NOT_INSTALLED)return fixture_detect(target,candidates,count,format,capacity,filename,bytes);
+#endif
+    return rc;
 }
 
-/* No registry or name inference: every installed hosted descriptor may
- * identify the target. Duplicate identity and multiple matches fail closed.
- */
-int ifs_filesystem_module_detect_installed_v2(const char *target,char *format,
-    size_t format_capacity,char *filename,size_t filename_capacity)
+int ifs_filesystem_module_detect_installed_v2(const char *target,char *format,size_t capacity,
+                                              char *filename,size_t bytes)
 {
-    if(!target || !*target || !format || !format_capacity ||
-       !filename || !filename_capacity)return -1;
-    format[0]=filename[0]='\0';
-    const int selected=registry_select(target,NULL,0,format,format_capacity,filename,filename_capacity);
-    if(selected!=REGISTRY_NOT_INSTALLED)return selected;
-    int directory=ifs_open_module_directory();
-    if(directory<0)return -1;
-    DIR *entries=fdopendir(directory);
-    if(!entries){close(directory);return -1;}
-    char chosen[IFS_FS_MAX_FORMAT_ID+1u]={0},file[64]={0};
-    unsigned matches=0u,eligible=0u;
-    int result=-1;
-    for(;;) {
-        errno=0;
-        struct dirent *item=readdir(entries);
-        if(!item){if(!errno)result=0;break;}
-        char id[IFS_FS_MAX_FORMAT_ID+1u]={0};
-        uint64_t caps=0u,groups=0u;
-        if(ifs_probe_module_v2(directory,item->d_name,id,&caps,&groups,0,NULL))continue;
-        char *argv[]={(char *)"defragmenter-v2-probe",(char *)"probe-only",
-            (char *)target,NULL};
-        ++eligible;
-        const int vote=ifs_filesystem_module_run(id,item->d_name,3,argv);
-        if(vote==IDENTITY_NEGATIVE)continue;
-        if(vote){result=IFS_DETECT_INCOMPLETE;break;}
-        if(++matches!=1u){result=-2;break;}
-        memcpy(chosen,id,strlen(id)+1u);
-        memcpy(file,item->d_name,strlen(item->d_name)+1u);
-    }
-    closedir(entries);
-    if(result)return result;
-    if(!eligible)return IFS_DETECT_UNAVAILABLE;
-    if(!matches)return IFS_DETECT_ABSENT;
-    if(matches!=1u || strlen(chosen)+1u>format_capacity ||
-       strlen(file)+1u>filename_capacity)return -1;
-    char unique[64];
-    result=ifs_filesystem_module_find_readonly_v2(chosen,unique,sizeof(unique));
-    if(result || strcmp(unique,file))return result==-2?-2:-1;
-    memcpy(format,chosen,strlen(chosen)+1u);
-    memcpy(filename,file,strlen(file)+1u);
-    return 0;
+    if(!target || !*target || !format || !capacity || !filename || !bytes)return -1;
+    *format=*filename=0;
+    int rc=registry_select(target,NULL,0,format,capacity,filename,bytes);
+#ifdef LD_LEGACY_FIXTURE
+    if(rc==REGISTRY_NOT_INSTALLED)return fixture_auto(target,format,capacity,filename,bytes);
+#endif
+    return rc;
 }

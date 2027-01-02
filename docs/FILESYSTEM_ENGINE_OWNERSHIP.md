@@ -4,7 +4,7 @@
 
 ## Separation of responsibility
 
-Defragmenter owns its GUI, native application registry, target safety, mounted-overlap refusal, privilege and process lifetime, host raw I/O, bounded module services, Stop/progress, generic Defrag/Growth placement policy, and independent post-write verification. **The filesystem module** owns its on-disk parser, allocation geometry, format-specific constraints, safe relocation/metadata translation, and filesystem-specific atomic commit/recovery where migrated. Common owns only generic cross-project primitives.
+Defragmenter owns its application policy, target safety, mounted-overlap refusal, privilege and process lifetime, host raw I/O, bounded module services, Stop/progress, generic Defrag/Growth placement policy, and independent post-write verification. **The filesystem module** owns its on-disk parser, allocation geometry, format-specific constraints, safe relocation/metadata translation, and filesystem-specific atomic commit/recovery where migrated. Common owns only generic cross-project primitives.
 
 **Intended end state:** Defragmenter plans a generic sequence of movements; a filesystem SO translates that plan into *filesystem-valid* operations. The SO must not duplicate the ordinary packing and 10% Growth Defrag decision logic. It must, however, own the mechanism that makes a movement and its metadata references valid. A ZFS copy-on-write transaction is not equivalent to writing a byte range at another offset.
 
@@ -29,12 +29,27 @@ conflicting signatures, missing providers and incomplete identification.
 `--fstype` restricts the candidate set and cannot force a match. A reserved
 partition without filesystem metadata should have no match.
 
-When `/System/Libraries/Filesystem.so` is installed, Mapper and the
-Operation Engine share its `ifs_filesystem_select_v2` registry. The host
-passes an open provider directory and one read-only target for all votes.
-A rejected or broken registry ends discovery. An installation awaiting
-the library upgrade can still enumerate the same Common V2 callbacks
-locally when the library file is absent.
+The desktop reads the Expansion snapshot with `FindConfigDev` and checks
+mounted volumes with `LockDosList`, `NextDosEntry` and `UnLockDosList`. The
+kernel device number, partition bounds, mount aliases and final exclusive
+open remain independent checks. Labels are display hints.
+
+The installed mapper, operation engine and Test Media use Filesystem.so to
+open `FileSystem.resource`. Only registered Common V2 handlers can run.
+Removing the registry disables discovery. Removing one driver removes that
+format. A Linux mount or a matching partition label cannot authorise an
+operation. Only isolated unit-test builds allow a private fixture directory
+without a registry.
+
+DOS 0.4.0 owns the validated mount and directory enumeration through
+`Info` and `ExNext`. The selected handler uses the same session for its
+allocation map, movement, verification and recovery operations. DOS
+releases the session. Media-only operations have no directory tree.
+
+The Defragmenter window and confirmations use Intuition. GadTools builds
+the controls and computes progress. Graphics paints the allocation map.
+ASL runs the image requester. GTK renders the hosted controls and runs the
+event loop. Disk analysis remains available when ASL is absent.
 
 The Operation Engine inventory exposes `separate_identity` for every
 installed Common V2 module. A provider with only the original table can
@@ -44,7 +59,10 @@ recognise media that pass its original probe.
 
 Configure the test build with `-DBUILD_TESTING=ON` and
 `-DIFS_IDENTITY_MODULE_PARENT=/absolute/path/to/test-root`. Place the 48
-trusted test builds in `Libraries/Filesystems/` beneath that root. Build
+trusted test builds in `Libraries/Filesystems/` beneath that root. Include
+test-owned `Filesystem.so` and `DOS.so` in `Libraries/` for the full storage
+path. Put the four interface libraries in `Libraries/Interface/` to enable
+the headless `defragmenter-system-interface` test. Build
 the test targets and run `ctest -R defragmenter-provider-identity-matrix
 --output-on-failure`. The test creates fresh regular images in a temporary
 directory, checks all directed provider pairs, reads each supported format

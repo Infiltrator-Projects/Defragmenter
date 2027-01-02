@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "desktop_map_render.hpp"
 #include "desktop_map_geometry.hpp"
+#include "system/interface.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -162,9 +163,9 @@ gboolean desktop_draw_map(
     }
     auto* pixels = reinterpret_cast<std::uint32_t*>(
         cairo_image_surface_get_data(cache->surface));
-    std::fill_n(
-        pixels, display_count,
-        UINT32_C(0xFF000000) | background);
+    const int stride = cairo_image_surface_get_stride(cache->surface) /
+                       static_cast<int>(sizeof(std::uint32_t));
+    ui::MapRaster paint(pixels, width, height, stride, UINT32_C(0xFF000000) | background);
 
     const auto raster = desktop_map_raster_geometry(cells, display_count);
     if (raster.pixels == 0U) return FALSE;
@@ -176,7 +177,7 @@ gboolean desktop_draw_map(
         // Copy the colour of the same genuine allocation cell for adjacent
         // pixels, rather than fabricating a sector or sub-cluster state.
         if (raster.enlarged && begin == previously_rendered_source) {
-            pixels[pixel] = pixels[pixel - 1U];
+            paint.repeat();
             continue;
         }
         previously_rendered_source = begin;
@@ -185,8 +186,7 @@ gboolean desktop_draw_map(
             (pixel + 1U) * source_count / raster.pixels);
 
         if (end == begin + 1U) {
-            pixels[pixel] =
-                UINT32_C(0xFF000000) | map_cell_rgb(cells[begin]);
+            paint.put(UINT32_C(0xFF000000) | map_cell_rgb(cells[begin]));
             continue;
         }
 
@@ -203,10 +203,9 @@ gboolean desktop_draw_map(
                 total_value += number(cells[index], key);
             combined[key] = Json::unsigned_integer(total_value);
         }
-        pixels[pixel] =
-            UINT32_C(0xFF000000) |
-            map_cell_rgb(Json(std::move(combined)));
+        paint.put(UINT32_C(0xFF000000) | map_cell_rgb(Json(std::move(combined))));
     }
+    paint.flush();
 
     cairo_surface_mark_dirty(cache->surface);
     cairo_surface_set_device_scale(

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ld_device.h"
 #include "ld_runtime.h"
+#include "../../native/system/library.h"
+#include "../../native/system/expansion.h"
+#include "../../native/system/dos_list.h"
 
 #include "infiltratr/core.h"
 #include "infiltratr/posix.h"
@@ -1477,64 +1480,122 @@ static bool ld_add_node(LdBlockInventory *view, const LdBlockNode *node)
     return true;
 }
 
-LdBlockInventory *ld_block_inventory(const char *whole_disk)
+/* Expansion owns discovery. Recheck the device number and geometry before
+ * attaching kernel safety information or displaying any label hints. */
+static bool ld_discover_nodes(LdBlockInventory *view)
 {
-    LdBlockInventory *view = calloc(1u, sizeof *view);
-    if (!view) return NULL;
-    char root[PATH_MAX] = "/sys/class/block";
-    LdBlockNode item;
-    dev_t parent = 0;
-    if (whole_disk) {
-        if (!ld_node_from_sysfs(whole_disk, 0, &item) || item.parent != item.number ||
-            !item.disk.whole_disk || !ld_add_node(view, &item) ||
-            !ld_resolve_sysfs_device(item.number, root, sizeof root)) goto fail;
-        parent = item.number;
+    struct {
+        __typeof__(&ifs_expansion_scan) ifs_expansion_scan;
+        __typeof__(&ifs_expansion_free) ifs_expansion_free;
+        __typeof__(&FindConfigDev) FindConfigDev;
+        __typeof__(&LockDosList) LockDosList;
+        __typeof__(&NextDosEntry) NextDosEntry;
+        __typeof__(&UnLockDosList) UnLockDosList;
+    } functions = {0}, *api = &functions;
+    LdLibrary expansion = {0}, filesystem = {0}, dos = {0};
+    IfsExpansion *snapshot = NULL;
+    IfsDosList *volumes = NULL;
+    const IfsDevice *d = NULL;
+    const IfsDosEntry *v = NULL;
+    bool ok = false;
+    int dir = ld_library_directory(0);
+    if (dir < 0) return false;
+    if (ld_library_open(&expansion, dir, "Expansion.so") ||
+        LD_LIBRARY_SYMBOL(expansion, api, ifs_expansion_scan) ||
+        LD_LIBRARY_SYMBOL(expansion, api, FindConfigDev) ||
+        LD_LIBRARY_SYMBOL(expansion, api, ifs_expansion_free) ||
+        ld_library_open(&filesystem, dir, "Filesystem.so") ||
+        ld_library_open(&dos, dir, "DOS.so") ||
+        LD_LIBRARY_SYMBOL(dos, api, LockDosList) ||
+        LD_LIBRARY_SYMBOL(dos, api, NextDosEntry) ||
+        LD_LIBRARY_SYMBOL(dos, api, UnLockDosList) ||
+        api->ifs_expansion_scan(&snapshot) || !snapshot) goto done;
+    while ((d = api->FindConfigDev(snapshot, d, -1, -1))) {
+        LdBlockNode item;
+        char path[272];
+        if (!memchr(d->name, 0, sizeof d->name) || strchr(d->name, '/')) goto done;
+        int length = snprintf(path, sizeof path, "/dev/%s", d->name);
+        if (length < 0 || (size_t)length >= sizeof path) goto done;
+        dev_t number = makedev(d->major_number, d->minor_number);
+        if (!number || !ld_node_from_sysfs(path, number, &item) ||
+            d->size_bytes != item.bytes || d->start_bytes % 512u ||
+            d->start_bytes / 512u != item.start ||
+            (d->partition != 0) != (item.parent != item.number)) continue;
+        if (d->read_only) item.disk.read_only = true;
+        item.system_use = true;
+        if (item.parent == item.number && ld_block_device_has_system_use(path, &item.system_use))
+            item.system_use = true;
+        if (!ld_add_node(view, &item)) goto done;
     }
+    /* Hold the read lock only while consuming the DOS list. Match both
+     * kernel device numbers and volumes published by name by DOS handlers. */
+    if (api->LockDosList(LDF_READ | LDF_VOLUMES, &volumes) || !volumes) goto done;
+    while ((v = api->NextDosEntry(volumes, v, LDF_VOLUMES))) {
+        dev_t number = makedev(v->major_number, v->minor_number);
+        for (size_t i = 0; i < view->count; ++i) {
+            LdBlockNode *node = &view->nodes[i];
+            if (number == node->number || (v->device[0] && !strcmp(v->device, node->path + 5)))
+                node->mounted = true;
+        }
+    }
+    ok = true;
+done:
+    if (volumes && api->UnLockDosList(&volumes)) ok = false;
+    if (snapshot) api->ifs_expansion_free(snapshot);
+    ld_library_close(&dos);
+    ld_library_close(&filesystem);
+    ld_library_close(&expansion);
+    close(dir);
+    return ok;
+}
+
+/* A writer with a specific disk must independently account for every
+ * partition, including any missing from the earlier desktop snapshot. */
+static bool ld_verify_disk_nodes(LdBlockInventory *view, const char *whole_disk)
+{
+    char root[PATH_MAX];
+    LdBlockNode item;
+    if (!ld_node_from_sysfs(whole_disk, 0, &item) || item.parent != item.number ||
+        !item.disk.whole_disk || !ld_add_node(view, &item) ||
+        !ld_resolve_sysfs_device(item.number, root, sizeof root)) return false;
+    dev_t parent = item.number;
     DIR *dir = opendir(root);
-    if (!dir) goto fail;
+    if (!dir) return false;
     for (;;) {
         errno = 0;
         struct dirent *entry = readdir(dir);
         if (!entry) {
             int err = errno;
-            if (closedir(dir) || err) goto fail;
-            break;
+            return !closedir(dir) && !err;
         }
         const char *name = entry->d_name;
         if (name[0] == '.') continue;
         dev_t expected = 0;
-        if (whole_disk) {
-            char attr[PATH_MAX];
-            int length = snprintf(attr, sizeof attr, "%s/%s/partition", root, name);
-            if (length < 0 || (size_t)length >= sizeof attr) goto scan_error;
-            if (access(attr, F_OK)) {
-                if (errno == ENOENT || errno == ENOTDIR) continue;
-                goto scan_error;
-            }
-            length = snprintf(attr, sizeof attr, "%s/%s/dev", root, name);
-            if (length < 0 || (size_t)length >= sizeof attr ||
-                !ld_read_sysfs_device(attr, &expected)) goto scan_error;
+        char attr[PATH_MAX], path[272];
+        int length = snprintf(attr, sizeof attr, "%s/%s/partition", root, name);
+        if (length < 0 || (size_t)length >= sizeof attr) break;
+        if (access(attr, F_OK)) {
+            if (errno == ENOENT || errno == ENOTDIR) continue;
+            break;
         }
-        char path[272];
-        int length = snprintf(path, sizeof path, "/dev/%s", name);
+        length = snprintf(attr, sizeof attr, "%s/%s/dev", root, name);
+        if (length < 0 || (size_t)length >= sizeof attr ||
+            !ld_read_sysfs_device(attr, &expected)) break;
+        length = snprintf(path, sizeof path, "/dev/%s", name);
         if (length < 0 || (size_t)length >= sizeof path ||
-            !ld_node_from_sysfs(path, expected, &item)) {
-            if (whole_disk) goto scan_error;
-            continue;
-        }
-        if (whole_disk) {
-            if (item.parent != parent || item.number == parent) goto scan_error;
-        } else {
-            item.system_use = true;
-            if (item.parent == item.number &&
-                ld_block_device_has_system_use(path, &item.system_use))
-                item.system_use = true;
-            /* Discovery is advisory. Avoid the fatal writer policy while
-             * removable devices are disappearing during a desktop refresh. */
-            item.mounted = true;
-        }
-        if (!ld_add_node(view, &item)) goto scan_error;
+            !ld_node_from_sysfs(path, expected, &item) || item.parent != parent ||
+            item.number == parent || !ld_add_node(view, &item)) break;
     }
+    (void)closedir(dir);
+    return false;
+}
+
+LdBlockInventory *ld_block_inventory(const char *whole_disk)
+{
+    LdBlockInventory *view = calloc(1u, sizeof *view);
+    if (!view) return NULL;
+    if (!(whole_disk ? ld_verify_disk_nodes(view, whole_disk) : ld_discover_nodes(view)))
+        goto fail;
     for (size_t i = 0; i < view->count; ++i)
         for (size_t j = 0; j < view->count; ++j)
             if (i != j && view->nodes[j].parent == view->nodes[i].number)
@@ -1544,7 +1605,7 @@ LdBlockInventory *ld_block_inventory(const char *whole_disk)
         if (mounts) {
             char *line = NULL;
             size_t cap = 0;
-            for (size_t i = 0; i < view->count; ++i) view->nodes[i].mounted = false;
+            /* A kernel alias can add a restriction but cannot clear a DOS mount. */
             while (getline(&line, &cap, mounts) >= 0) {
                 unsigned a, b;
                 if (sscanf(line, "%*s %*s %u:%u", &a, &b) != 2) break;
@@ -1563,13 +1624,13 @@ LdBlockInventory *ld_block_inventory(const char *whole_disk)
                 for (size_t i = 0; i < view->count; ++i) view->nodes[i].mounted = true;
             free(line);
             fclose(mounts);
+        } else {
+            for (size_t i = 0; i < view->count; ++i) view->nodes[i].mounted = true;
         }
     }
     if (view->count > 1u)
         qsort(view->nodes, view->count, sizeof *view->nodes, ld_node_compare);
     return view;
-scan_error:
-    (void)closedir(dir);
 fail:
     ld_block_inventory_free(view);
     return NULL;

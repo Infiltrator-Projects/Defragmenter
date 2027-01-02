@@ -13,6 +13,7 @@ extern "C" {
 }
 
 #include <gtk/gtk.h>
+#include "system/gtk_host.hpp"
 #include <gio/gio.h>
 #include <signal.h>
 #include <unistd.h>
@@ -30,6 +31,7 @@ extern "C" {
 using defragger::DesktopVolume;
 using defragger::Json;
 namespace fs = std::filesystem;
+namespace ui = defragger::ui;
 
 namespace {
 const char* field(const Json& data, const char* key) {
@@ -592,10 +594,8 @@ public:
         helper_path_ = defragger::resolve_program("helper", false);
         theme_mode_ = load_theme_mode();
         palette_ = install_style(theme_mode_);
-        window_ = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+        window_ = ui::window("Defragmenter", 1480, 900);
         g_object_set_data(G_OBJECT(window_), "desktop", this);
-        gtk_window_set_title(GTK_WINDOW(window_), "Defragmenter");
-        gtk_window_set_default_size(GTK_WINDOW(window_), 1480, 900);
         gtk_window_set_position(GTK_WINDOW(window_), GTK_WIN_POS_CENTER);
         gtk_widget_set_size_request(window_, 900, 620);
         g_signal_connect(
@@ -607,16 +607,16 @@ public:
         }), nullptr);
         auto* header = gtk_header_bar_new();
         gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(header), FALSE);
-        gtk_header_bar_set_custom_title(GTK_HEADER_BAR(header), gtk_label_new(""));
+        gtk_header_bar_set_custom_title(GTK_HEADER_BAR(header), ui::label(""));
         gtk_widget_set_size_request(header, -1, 44);
-        auto* brand = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 9);
+        auto* brand = ui::box(GTK_ORIENTATION_HORIZONTAL, 9);
         auto* icon = app_icon_image(32);
         gtk_box_pack_start(GTK_BOX(brand), icon, FALSE, FALSE, 0);
-        auto* brand_text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        auto* brand_name = gtk_label_new("Defragmenter");
+        auto* brand_text = ui::box(GTK_ORIENTATION_VERTICAL, 0);
+        auto* brand_name = ui::label("Defragmenter");
         css_class(brand_name, "brand-title");
         gtk_label_set_xalign(GTK_LABEL(brand_name), 0);
-        auto* suite = gtk_label_new("INFILTRATOR OS");
+        auto* suite = ui::label("INFILTRATOR OS");
         css_class(suite, "brand-subtitle");
         gtk_label_set_xalign(GTK_LABEL(suite), 0);
         gtk_box_pack_start(GTK_BOX(brand_text), brand_name, FALSE, FALSE, 0);
@@ -624,7 +624,7 @@ public:
         gtk_box_pack_start(GTK_BOX(brand), brand_text, FALSE, FALSE, 0);
         gtk_header_bar_pack_start(GTK_HEADER_BAR(header), brand);
 
-        auto* header_end = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        auto* header_end = ui::box(GTK_ORIENTATION_HORIZONTAL, 6);
         css_class(header_end, "header-end");
         auto* minimize = gtk_button_new_from_icon_name(
             "window-minimize-symbolic", GTK_ICON_SIZE_BUTTON);
@@ -649,24 +649,24 @@ public:
         gtk_header_bar_pack_end(GTK_HEADER_BAR(header), header_end);
         gtk_window_set_titlebar(GTK_WINDOW(window_), header);
 
-        auto* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        auto* outer = ui::box(GTK_ORIENTATION_VERTICAL, 0);
         gtk_container_add(GTK_CONTAINER(window_), outer);
         auto* paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
         gtk_box_pack_start(GTK_BOX(outer), paned, TRUE, TRUE, 0);
-        auto* sidebar = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
+        auto* sidebar = ui::box(GTK_ORIENTATION_VERTICAL, 3);
         css_class(sidebar, "sidebar");
         gtk_container_set_border_width(GTK_CONTAINER(sidebar), 8);
         gtk_widget_set_size_request(sidebar, 195, -1);
         gtk_paned_pack1(GTK_PANED(paned), sidebar, FALSE, FALSE);
         gtk_paned_set_position(GTK_PANED(paned), 195);
-        auto* sidebar_brand = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 9);
+        auto* sidebar_brand = ui::box(GTK_ORIENTATION_HORIZONTAL, 9);
         auto* sidebar_icon = app_icon_image(52);
         gtk_box_pack_start(GTK_BOX(sidebar_brand), sidebar_icon, FALSE, FALSE, 0);
-        auto* sidebar_copy = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        auto* sidebar_title = gtk_label_new("Defragmenter");
+        auto* sidebar_copy = ui::box(GTK_ORIENTATION_VERTICAL, 0);
+        auto* sidebar_title = ui::label("Defragmenter");
         css_class(sidebar_title, "sidebar-brand-title");
         gtk_label_set_xalign(GTK_LABEL(sidebar_title), 0);
-        auto* sidebar_subtitle = gtk_label_new("Visual disk optimisation");
+        auto* sidebar_subtitle = ui::label("Visual disk optimisation");
         css_class(sidebar_subtitle, "sidebar-brand-subtitle");
         gtk_label_set_xalign(GTK_LABEL(sidebar_subtitle), 0);
         gtk_box_pack_start(GTK_BOX(sidebar_copy), sidebar_title, FALSE, FALSE, 0);
@@ -698,7 +698,7 @@ public:
         auto* outer_scroll = gtk_scrolled_window_new(nullptr, nullptr);
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(outer_scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
         gtk_stack_add_named(GTK_STACK(pages_), outer_scroll, "overview");
-        auto* base = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+        auto* base = ui::box(GTK_ORIENTATION_VERTICAL, 10);
         css_class(base, "app-shell");
         gtk_container_set_border_width(GTK_CONTAINER(base), 12);
         gtk_container_add(GTK_CONTAINER(outer_scroll), base);
@@ -710,10 +710,10 @@ public:
         gtk_widget_set_size_request(hero_art, -1, 136);
         g_signal_connect(hero_art, "draw", G_CALLBACK(draw_hero_art), nullptr);
         gtk_container_add(GTK_CONTAINER(hero), hero_art);
-        auto* hero_content = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+        auto* hero_content = ui::box(GTK_ORIENTATION_HORIZONTAL, 12);
         gtk_container_set_border_width(GTK_CONTAINER(hero_content), 16);
         gtk_widget_set_valign(hero_content, GTK_ALIGN_CENTER);
-        auto* drive_badge = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        auto* drive_badge = ui::box(GTK_ORIENTATION_HORIZONTAL, 0);
         css_class(drive_badge, "hero-drive");
         auto* drive_art = gtk_drawing_area_new();
         gtk_widget_set_size_request(drive_art, 84, 74);
@@ -722,31 +722,31 @@ public:
         g_signal_connect(drive_art, "draw", G_CALLBACK(draw_drive_art), nullptr);
         gtk_box_pack_start(GTK_BOX(drive_badge), drive_art, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(hero_content), drive_badge, FALSE, FALSE, 0);
-        auto* hero_text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
-        auto* hero_kicker = gtk_label_new("SELECTED VOLUME");
+        auto* hero_text = ui::box(GTK_ORIENTATION_VERTICAL, 3);
+        auto* hero_kicker = ui::label("SELECTED VOLUME");
         gtk_label_set_xalign(GTK_LABEL(hero_kicker), 0);
         css_class(hero_kicker, "kicker");
         gtk_box_pack_start(GTK_BOX(hero_text), hero_kicker, FALSE, FALSE, 0);
-        volume_title_ = gtk_label_new("Choose a disk");
+        volume_title_ = ui::label("Choose a disk");
         gtk_label_set_xalign(GTK_LABEL(volume_title_), 0);
         gtk_label_set_ellipsize(GTK_LABEL(volume_title_), PANGO_ELLIPSIZE_END);
         css_class(volume_title_, "hero-title");
         gtk_box_pack_start(GTK_BOX(hero_text), volume_title_, FALSE, FALSE, 0);
-        detail_ = gtk_label_new("Choose a volume or open a filesystem image.");
+        detail_ = ui::label("Choose a volume or open a filesystem image.");
         gtk_label_set_xalign(GTK_LABEL(detail_), 0);
         gtk_label_set_ellipsize(GTK_LABEL(detail_), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(detail_), 78);
         css_class(detail_, "hint");
         gtk_box_pack_start(GTK_BOX(hero_text), detail_, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(hero_content), hero_text, TRUE, TRUE, 0);
-        hero_status_ = gtk_label_new("Ready");
+        hero_status_ = ui::label("Ready");
         css_class(hero_status_, "hero-status");
         gtk_box_pack_end(GTK_BOX(hero_content), hero_status_, FALSE, FALSE, 0);
-        auto* version_badge = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+        auto* version_badge = ui::box(GTK_ORIENTATION_VERTICAL, 1);
         css_class(version_badge, "version-badge");
-        auto* version_label = gtk_label_new(("Version " + std::string(LD_VERSION)).c_str());
+        auto* version_label = ui::label(("Version " + std::string(LD_VERSION)).c_str());
         gtk_label_set_xalign(GTK_LABEL(version_label), 1);
-        auto* native_label = gtk_label_new("Native C++");
+        auto* native_label = ui::label("Native C++");
         gtk_label_set_xalign(GTK_LABEL(native_label), 1);
         gtk_box_pack_start(GTK_BOX(version_badge), version_label, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(version_badge), native_label, FALSE, FALSE, 0);
@@ -754,12 +754,12 @@ public:
         gtk_overlay_add_overlay(GTK_OVERLAY(hero), hero_content);
         gtk_box_pack_start(GTK_BOX(base), hero, FALSE, FALSE, 0);
 
-        auto* selector_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-        auto* selector_title = gtk_label_new("VOLUME");
+        auto* selector_box = ui::box(GTK_ORIENTATION_VERTICAL, 6);
+        auto* selector_title = ui::label("VOLUME");
         css_class(selector_title, "kicker");
         gtk_label_set_xalign(GTK_LABEL(selector_title), 0);
         gtk_box_pack_start(GTK_BOX(selector_box), selector_title, FALSE, FALSE, 0);
-        auto* selector = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        auto* selector = ui::box(GTK_ORIENTATION_HORIZONTAL, 8);
         gtk_box_pack_start(GTK_BOX(selector_box), selector, FALSE, FALSE, 0);
         auto* selector_panel = section(nullptr, selector_box);
         css_class(selector_panel, "volume-selector-panel");
@@ -776,7 +776,7 @@ public:
         gtk_grid_set_column_homogeneous(GTK_GRID(cards), TRUE);
         const char* captions[] = {"FRAGMENTATION", "FREE SPACE", "ALLOCATED", "FILES"};
         for (int i = 0; i < 4; ++i) {
-            auto* card = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+            auto* card = ui::box(GTK_ORIENTATION_HORIZONTAL, 10);
             css_class(card, "card");
             if (i == 0) css_class(card, "summary-fragmented");
             else if (i == 1) css_class(card, "summary-free");
@@ -790,13 +790,13 @@ public:
                 g_signal_connect(gauges_[i], "draw", G_CALLBACK(draw_gauge), this);
                 gtk_box_pack_start(GTK_BOX(card), gauges_[i], FALSE, FALSE, 0);
             }
-            auto* copy = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
+            auto* copy = ui::box(GTK_ORIENTATION_VERTICAL, 3);
             gtk_widget_set_valign(copy, GTK_ALIGN_CENTER);
-            auto* caption = gtk_label_new(captions[i]);
+            auto* caption = ui::label(captions[i]);
             gtk_label_set_xalign(GTK_LABEL(caption), 0);
             css_class(caption, "gauge-title");
             gtk_box_pack_start(GTK_BOX(copy), caption, FALSE, FALSE, 0);
-            cards_[i] = gtk_label_new("—");
+            cards_[i] = ui::label("—");
             css_class(cards_[i], "summary-value");
             gtk_label_set_xalign(GTK_LABEL(cards_[i]), 0);
             gtk_label_set_line_wrap(GTK_LABEL(cards_[i]), TRUE);
@@ -806,8 +806,8 @@ public:
         }
         gtk_box_pack_start(GTK_BOX(base), cards, FALSE, FALSE, 0);
 
-        auto* map_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-        auto* map_hint = gtk_label_new("DISK MAP   ·   Physical position, left to right then top to bottom");
+        auto* map_box = ui::box(GTK_ORIENTATION_VERTICAL, 8);
+        auto* map_hint = ui::label("DISK MAP   ·   Physical position, left to right then top to bottom");
         css_class(map_hint, "kicker");
         gtk_label_set_xalign(GTK_LABEL(map_hint), 0);
         gtk_box_pack_start(GTK_BOX(map_box), map_hint, FALSE, FALSE, 0);
@@ -816,11 +816,11 @@ public:
         gtk_box_pack_start(GTK_BOX(map_box), map_, TRUE, TRUE, 0);
         g_signal_connect(map_, "draw", G_CALLBACK(draw_map), this);
         g_signal_connect(map_, "size-allocate", G_CALLBACK(map_size_allocate), this);
-        legend_ = gtk_label_new(nullptr);
+        legend_ = ui::label(nullptr);
         update_legend();
         gtk_label_set_xalign(GTK_LABEL(legend_), 0);
         gtk_box_pack_start(GTK_BOX(map_box), legend_, FALSE, FALSE, 0);
-        summary_ = gtk_label_new("Run Analyse to inspect the allocation map.");
+        summary_ = ui::label("Run Analyse to inspect the allocation map.");
         gtk_label_set_xalign(GTK_LABEL(summary_), 0);
         gtk_box_pack_start(GTK_BOX(map_box), summary_, FALSE, FALSE, 0);
         auto* map_panel = section(nullptr, map_box);
@@ -840,21 +840,21 @@ public:
         gtk_grid_attach(GTK_GRID(actions), recover_, 3, 0, 1, 1);
         gtk_box_pack_start(GTK_BOX(base), actions, FALSE, FALSE, 0);
 
-        auto* activity = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-        auto* activity_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        auto* activity = ui::box(GTK_ORIENTATION_VERTICAL, 5);
+        auto* activity_row = ui::box(GTK_ORIENTATION_HORIZONTAL, 10);
         auto* activity_icon = gtk_image_new_from_icon_name("media-playback-start-symbolic", GTK_ICON_SIZE_BUTTON);
         gtk_image_set_pixel_size(GTK_IMAGE(activity_icon), 18);
         gtk_box_pack_start(GTK_BOX(activity_row), activity_icon, FALSE, FALSE, 0);
-        status_ = gtk_label_new("Ready for analysis");
+        status_ = ui::label("Ready for analysis");
         gtk_label_set_xalign(GTK_LABEL(status_), 0);
         css_class(status_, "activity-primary");
         gtk_box_pack_start(GTK_BOX(activity_row), status_, FALSE, FALSE, 0);
-        activity_secondary_ = gtk_label_new("Choose a volume; analysis and safe operations appear here.");
+        activity_secondary_ = ui::label("Choose a volume; analysis and safe operations appear here.");
         gtk_label_set_xalign(GTK_LABEL(activity_secondary_), 0);
         gtk_label_set_ellipsize(GTK_LABEL(activity_secondary_), PANGO_ELLIPSIZE_END);
         css_class(activity_secondary_, "activity-secondary");
         gtk_box_pack_start(GTK_BOX(activity_row), activity_secondary_, TRUE, TRUE, 0);
-        progress_ = gtk_progress_bar_new();
+        progress_ = ui::gadget(gadtools::Kind::Gauge);
         gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(progress_), TRUE);
         gtk_progress_bar_set_text(GTK_PROGRESS_BAR(progress_), "Ready");
         gtk_widget_set_size_request(progress_, 220, -1);
@@ -879,19 +879,19 @@ public:
         css_class(activity_panel, "activity-panel");
         gtk_box_pack_start(GTK_BOX(base), activity_panel, FALSE, FALSE, 0);
 
-        auto* status_strip = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        auto* status_strip = ui::box(GTK_ORIENTATION_HORIZONTAL, 8);
         css_class(status_strip, "status-strip");
         gtk_container_set_border_width(GTK_CONTAINER(status_strip), 8);
-        auto* ready_dot = gtk_label_new("●");
+        auto* ready_dot = ui::label("●");
         css_class(ready_dot, "ready-dot");
         gtk_box_pack_start(GTK_BOX(status_strip), ready_dot, FALSE, FALSE, 0);
-        footer_volume_ = gtk_label_new("No volume selected");
+        footer_volume_ = ui::label("No volume selected");
         css_class(footer_volume_, "footer-volume");
         gtk_label_set_xalign(GTK_LABEL(footer_volume_), 0);
         gtk_box_pack_start(GTK_BOX(status_strip), footer_volume_, FALSE, FALSE, 0);
         auto* status_separator = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
         gtk_box_pack_start(GTK_BOX(status_strip), status_separator, FALSE, FALSE, 8);
-        footer_status_ = gtk_label_new("Ready");
+        footer_status_ = ui::label("Ready");
         css_class(footer_status_, "status-text");
         gtk_label_set_xalign(GTK_LABEL(footer_status_), 0);
         gtk_box_pack_start(GTK_BOX(status_strip), footer_status_, TRUE, TRUE, 0);
@@ -1007,19 +1007,19 @@ private:
         const char* action_name, bool show_map) {
         auto* scroll = gtk_scrolled_window_new(nullptr, nullptr);
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-        auto* page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 16);
+        auto* page = ui::box(GTK_ORIENTATION_VERTICAL, 16);
         css_class(page, "operation-page");
         gtk_container_set_border_width(GTK_CONTAINER(page), 24);
         gtk_container_add(GTK_CONTAINER(scroll), page);
-        auto* heading = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
+        auto* heading = ui::box(GTK_ORIENTATION_HORIZONTAL, 14);
         auto* icon = gtk_image_new_from_icon_name(icon_name, GTK_ICON_SIZE_DIALOG);
         gtk_image_set_pixel_size(GTK_IMAGE(icon), 44);
         gtk_box_pack_start(GTK_BOX(heading), icon, FALSE, FALSE, 0);
-        auto* copy = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
-        auto* title_label = gtk_label_new(title);
+        auto* copy = ui::box(GTK_ORIENTATION_VERTICAL, 3);
+        auto* title_label = ui::label(title);
         css_class(title_label, "page-title");
         gtk_label_set_xalign(GTK_LABEL(title_label), 0);
-        auto* subtitle_label = gtk_label_new(subtitle);
+        auto* subtitle_label = ui::label(subtitle);
         css_class(subtitle_label, "page-subtitle");
         gtk_label_set_xalign(GTK_LABEL(subtitle_label), 0);
         gtk_label_set_line_wrap(GTK_LABEL(subtitle_label), TRUE);
@@ -1027,14 +1027,14 @@ private:
         gtk_box_pack_start(GTK_BOX(copy), subtitle_label, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(heading), copy, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(page), heading, FALSE, FALSE, 0);
-        auto* volume_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+        auto* volume_box = ui::box(GTK_ORIENTATION_HORIZONTAL, 12);
         auto* volume_art = gtk_drawing_area_new();
         gtk_widget_set_size_request(volume_art, 84, 74);
         gtk_widget_set_hexpand(volume_art, FALSE);
         gtk_widget_set_vexpand(volume_art, FALSE);
         g_signal_connect(volume_art, "draw", G_CALLBACK(draw_drive_art), nullptr);
         gtk_box_pack_start(GTK_BOX(volume_box), volume_art, FALSE, FALSE, 0);
-        auto* selected = gtk_label_new("No volume selected");
+        auto* selected = ui::label("No volume selected");
         css_class(selected, "page-volume");
         gtk_label_set_xalign(GTK_LABEL(selected), 0);
         gtk_label_set_ellipsize(GTK_LABEL(selected), PANGO_ELLIPSIZE_END);
@@ -1042,8 +1042,8 @@ private:
         page_volume_labels_.push_back(selected);
         gtk_box_pack_start(GTK_BOX(page), section(nullptr, volume_box), FALSE, FALSE, 0);
         if (show_map) {
-            auto* map_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-            auto* label = gtk_label_new("CURRENT PHYSICAL ALLOCATION");
+            auto* map_box = ui::box(GTK_ORIENTATION_VERTICAL, 8);
+            auto* label = ui::label("CURRENT PHYSICAL ALLOCATION");
             css_class(label, "kicker");
             gtk_label_set_xalign(GTK_LABEL(label), 0);
             gtk_box_pack_start(GTK_BOX(map_box), label, FALSE, FALSE, 0);
@@ -1074,21 +1074,21 @@ private:
     GtkWidget* build_settings_page() {
         auto* scroll = gtk_scrolled_window_new(nullptr, nullptr);
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-        auto* page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 16);
+        auto* page = ui::box(GTK_ORIENTATION_VERTICAL, 16);
         css_class(page, "operation-page");
         gtk_container_set_border_width(GTK_CONTAINER(page), 22);
         gtk_container_add(GTK_CONTAINER(scroll), page);
-        auto* title = gtk_label_new("Settings");
+        auto* title = ui::label("Settings");
         css_class(title, "page-title");
         gtk_label_set_xalign(GTK_LABEL(title), 0);
         gtk_box_pack_start(GTK_BOX(page), title, FALSE, FALSE, 0);
-        auto* note = gtk_label_new("Appearance follows the same Common Day/Night contract as the rest of Infiltrator OS.");
+        auto* note = ui::label("Appearance follows the same Common Day/Night contract as the rest of Infiltrator OS.");
         css_class(note, "page-subtitle");
         gtk_label_set_xalign(GTK_LABEL(note), 0);
         gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
         gtk_box_pack_start(GTK_BOX(page), note, FALSE, FALSE, 0);
-        auto* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 9);
-        auto* heading = gtk_label_new("APPEARANCE");
+        auto* box = ui::box(GTK_ORIENTATION_VERTICAL, 9);
+        auto* heading = ui::label("APPEARANCE");
         css_class(heading, "kicker");
         gtk_label_set_xalign(GTK_LABEL(heading), 0);
         gtk_box_pack_start(GTK_BOX(box), heading, FALSE, FALSE, 0);
@@ -1100,12 +1100,12 @@ private:
         g_signal_connect(theme_combo_, "changed", G_CALLBACK(theme_changed), this);
         gtk_box_pack_start(GTK_BOX(box), theme_combo_, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(page), section(nullptr, box), FALSE, FALSE, 0);
-        auto* about_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 9);
-        auto* about_heading = gtk_label_new("ABOUT");
+        auto* about_box = ui::box(GTK_ORIENTATION_VERTICAL, 9);
+        auto* about_heading = ui::label("ABOUT");
         css_class(about_heading, "kicker");
         gtk_label_set_xalign(GTK_LABEL(about_heading), 0);
         gtk_box_pack_start(GTK_BOX(about_box), about_heading, FALSE, FALSE, 0);
-        auto* about_note = gtk_label_new("Version, licence and project information.");
+        auto* about_note = ui::label("Version, licence and project information.");
         css_class(about_note, "page-subtitle");
         gtk_label_set_xalign(GTK_LABEL(about_note), 0);
         gtk_box_pack_start(GTK_BOX(about_box), about_note, FALSE, FALSE, 0);
@@ -1125,7 +1125,7 @@ private:
 
     static GtkWidget* add_nav_button(GtkWidget* box, const char* icon_name,
         const char* title, const char* subtitle, const char* action, bool selected) {
-        auto* button = gtk_button_new();
+        auto* button = ui::button();
         css_class(button, "nav-button");
         const std::string action_id(action);
         if (action_id == "page-analyse") css_class(button, "nav-analyse");
@@ -1134,7 +1134,7 @@ private:
         else if (action_id == "page-recover") css_class(button, "nav-recover");
         else if (action_id == "page-test-media") css_class(button, "nav-test-media");
         if (selected) css_class(button, "nav-selected");
-        auto* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 9);
+        auto* row = ui::box(GTK_ORIENTATION_HORIZONTAL, 9);
         auto* icon = gtk_image_new_from_icon_name(icon_name, GTK_ICON_SIZE_BUTTON);
         gtk_image_set_pixel_size(GTK_IMAGE(icon), 28);
         const char* icon_class = "nav-icon-overview";
@@ -1146,17 +1146,17 @@ private:
         else if (action_id == "page-settings") icon_class = "nav-icon-settings";
         css_class(icon, icon_class);
         gtk_box_pack_start(GTK_BOX(row), icon, FALSE, FALSE, 0);
-        auto* copy = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        auto* primary = gtk_label_new(title);
+        auto* copy = ui::box(GTK_ORIENTATION_VERTICAL, 0);
+        auto* primary = ui::label(title);
         css_class(primary, "nav-title");
         gtk_label_set_xalign(GTK_LABEL(primary), 0);
-        auto* secondary = gtk_label_new(subtitle);
+        auto* secondary = ui::label(subtitle);
         css_class(secondary, "nav-subtitle");
         gtk_label_set_xalign(GTK_LABEL(secondary), 0);
         gtk_box_pack_start(GTK_BOX(copy), primary, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(copy), secondary, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(row), copy, TRUE, TRUE, 0);
-        auto* arrow = gtk_label_new("›");
+        auto* arrow = ui::label("›");
         css_class(arrow, "action-arrow");
         gtk_box_pack_end(GTK_BOX(row), arrow, FALSE, FALSE, 0);
         gtk_container_add(GTK_CONTAINER(button), row);
@@ -1168,22 +1168,22 @@ private:
 
     static GtkWidget* make_action_button(const char* icon_name, const char* title,
         const char* subtitle, const char* action) {
-        auto* button = gtk_button_new();
+        auto* button = ui::button();
         css_class(button, "action-card");
         const std::string action_id(action);
         if (action_id == "analyse") css_class(button, "action-analyse");
         else if (action_id == "defrag") css_class(button, "action-defrag");
         else if (action_id == "growth-defrag" || action_id == "test-media") css_class(button, "action-growth");
         else if (action_id == "recover") css_class(button, "action-recover");
-        auto* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 9);
+        auto* row = ui::box(GTK_ORIENTATION_HORIZONTAL, 9);
         auto* icon = gtk_image_new_from_icon_name(icon_name, GTK_ICON_SIZE_DIALOG);
         gtk_image_set_pixel_size(GTK_IMAGE(icon), 32);
         gtk_box_pack_start(GTK_BOX(row), icon, FALSE, FALSE, 0);
-        auto* copy = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
-        auto* primary = gtk_label_new(title);
+        auto* copy = ui::box(GTK_ORIENTATION_VERTICAL, 1);
+        auto* primary = ui::label(title);
         css_class(primary, "action-title");
         gtk_label_set_xalign(GTK_LABEL(primary), 0);
-        auto* secondary = gtk_label_new(subtitle);
+        auto* secondary = ui::label(subtitle);
         css_class(secondary, "action-subtitle");
         gtk_label_set_xalign(GTK_LABEL(secondary), 0);
         gtk_label_set_line_wrap(GTK_LABEL(secondary), TRUE);
@@ -1197,7 +1197,7 @@ private:
     }
 
     static GtkWidget* add_button(GtkWidget* box, const char* label, const char* action) {
-        auto* widget = gtk_button_new_with_label(label);
+        auto* widget = ui::button(label);
         g_object_set_data_full(G_OBJECT(widget), "action", g_strdup(action), g_free);
         gtk_box_pack_start(GTK_BOX(box), widget, FALSE, FALSE, 0);
         g_signal_connect(widget, "clicked", G_CALLBACK(clicked), nullptr);
@@ -1428,18 +1428,10 @@ private:
     }
     void error(const std::string& title, const std::string& message) {
         note(title + ": " + message);
-        auto* dialog = gtk_message_dialog_new(GTK_WINDOW(window_), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", title.c_str());
-        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", message.c_str());
-        gtk_dialog_run(GTK_DIALOG(dialog));
-        gtk_widget_destroy(dialog);
+        (void)ui::request(window_, title.c_str(), message.c_str(), false);
     }
     bool confirm(const std::string& title, const std::string& message) {
-        auto* dialog = gtk_message_dialog_new(GTK_WINDOW(window_), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_CANCEL, "%s", title.c_str());
-        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", message.c_str());
-        gtk_dialog_add_button(GTK_DIALOG(dialog), "Continue", GTK_RESPONSE_ACCEPT);
-        bool accepted = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
-        gtk_widget_destroy(dialog);
-        return accepted;
+        return ui::request(window_, title.c_str(), message.c_str(), true);
     }
     void update_legend() {
         if (legend_ == nullptr) return;
@@ -1484,7 +1476,9 @@ private:
             gtk_label_set_text(GTK_LABEL(footer_status_), gtk_label_get_text(GTK_LABEL(status_)));
         for (auto* label : page_volume_labels_) gtk_label_set_text(GTK_LABEL(label), page_identity.c_str());
         bool journal = v && fs::exists(defragger::desktop_journal(*v, getuid()));
-        auto state = defragger::desktop_controls(v, busy_, stopping_, journal);
+        const bool selected_one = ui::libraries().visual->GT_FilterIMsg(
+            gadtools::Scope::SingleSelection, v ? 1U : 0U);
+        auto state = defragger::desktop_controls(selected_one ? v : nullptr, busy_, stopping_, journal);
         gtk_widget_set_sensitive(analyse_, state.analyse);
         gtk_widget_set_sensitive(unmount_, state.unmount);
         gtk_widget_set_sensitive(defrag_, state.defrag);
@@ -1497,7 +1491,9 @@ private:
         gtk_widget_set_sensitive(stop_, state.stop);
         const bool idle_selection = !busy_ && !discovering_ && !probing_;
         gtk_widget_set_sensitive(refresh_, idle_selection);
-        gtk_widget_set_sensitive(image_, idle_selection);
+        const bool can_open = ui::libraries().AslRequest != nullptr;
+        gtk_widget_set_sensitive(image_, idle_selection && can_open);
+        if (!can_open) gtk_widget_set_tooltip_text(image_, "ASL.so is unavailable");
         gtk_widget_set_sensitive(volumes_widget_, idle_selection);
     }
     void maybe_finish_close() {
@@ -1536,14 +1532,17 @@ private:
                     discovered.insert(discovered.end(), images.begin(), images.end());
                     self->volumes_ = std::move(discovered);
                     gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(self->volumes_widget_));
-                    int preferred = 0;
+                    int preferred = -1;
                     for (size_t i = 0; i < self->volumes_.size(); ++i) {
                         const auto& volume = self->volumes_[i];
                         const std::string label = volume_combo_text(volume);
                         gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(self->volumes_widget_), label.c_str());
-                        if (volume.path == self->refresh_selected_path_) preferred = static_cast<int>(i);
+                        // A name is a display hint only. Always probe before enabling writes.
+                        if (volume.path == self->refresh_selected_path_ ||
+                            (preferred < 0 && !volume.filesystem.empty()))
+                            preferred = static_cast<int>(i);
                     }
-                    if (!self->volumes_.empty()) gtk_combo_box_set_active(GTK_COMBO_BOX(self->volumes_widget_), preferred);
+                    if (!self->volumes_.empty()) gtk_combo_box_set_active(GTK_COMBO_BOX(self->volumes_widget_), std::max(0, preferred));
                     else gtk_label_set_text(GTK_LABEL(self->detail_), "No supported volumes found. Open a filesystem image to begin.");
                 } catch (const std::exception& ex) {
                     if (!self->closing_) self->error("Unable to discover volumes", ex.what());
@@ -1562,28 +1561,19 @@ private:
                 ld_block_inventory_free(static_cast<LdBlockInventory*>(p));
             });
             else g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED,
-                                         "Cannot read the kernel block device inventory");
+                                         "Cannot discover disks. Check Expansion.so, Filesystem.so and DOS.so and access to the device list.");
         });
         g_object_unref(scan);
     }
     void open_image() {
         if (busy_ || discovering_ || probing_) return;
-        auto* chooser = gtk_file_chooser_dialog_new("Open filesystem image", GTK_WINDOW(window_), GTK_FILE_CHOOSER_ACTION_OPEN,
-            "Cancel", GTK_RESPONSE_CANCEL, "Open", GTK_RESPONSE_ACCEPT, nullptr);
-        if (gtk_dialog_run(GTK_DIALOG(chooser)) != GTK_RESPONSE_ACCEPT) {
-            gtk_widget_destroy(chooser);
-            return;
-        }
-        char* name = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
-        gtk_widget_destroy(chooser);
         try {
+            const auto name = ui::choose_image(window_);
+            if (name.empty()) return;
             fs::path path = fs::canonical(name);
-            g_free(name);
-            name = nullptr;
             if (!fs::is_regular_file(path)) throw std::runtime_error("Select a regular filesystem image.");
             pending_image_path_ = path.string();
         } catch (const std::exception& ex) {
-            if (name) g_free(name);
             error("Unable to open image", ex.what());
             return;
         }
@@ -1766,7 +1756,8 @@ private:
             const auto done = number(event, "completed");
             analysis_has_progress_ = total > 0U && done <= total;
             if (analysis_has_progress_) {
-                gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress_), static_cast<double>(done) / static_cast<double>(total));
+                const auto gauge = ui::libraries().visual->GT_SetGadgetAttrsA({0, 0, done, total, stopping_});
+                gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress_), gauge.fraction);
                 analysis_phase_ += " • " + std::to_string(done) + " / " + std::to_string(total) + " records";
             }
             render_analysis_progress();

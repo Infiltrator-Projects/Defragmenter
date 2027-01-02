@@ -225,7 +225,7 @@ target_include_directories(defragmenter-core PUBLIC
     "${LD_GENERATED_DIR}")
 target_compile_options(defragmenter-core PRIVATE ${LD_WARNING_FLAGS})
 target_compile_definitions(defragmenter-core PUBLIC _FILE_OFFSET_BITS=64 _GNU_SOURCE)
-target_link_libraries(defragmenter-core PUBLIC InfiltratrCommon::Common)
+target_link_libraries(defragmenter-core PUBLIC InfiltratrCommon::Common ${CMAKE_DL_LIBS})
 
 # A Common V2 provider obtains its host I/O through the exact runtime in
 # filesystem_module_host.c; no historical service table is compiled.
@@ -800,6 +800,10 @@ if(BUILD_TESTING)
         target_link_libraries(defragmenter-mapper-v2-test PRIVATE
             defragmenter-runtime-cpp defragmenter-common-v2-test-host)
     endif()
+    add_executable(defragmenter-system-interface-test tests/test_system_interface.cpp)
+    target_compile_options(defragmenter-system-interface-test PRIVATE ${LD_WARNING_FLAGS})
+    target_compile_definitions(defragmenter-system-interface-test PRIVATE IFS_MODULE_TESTING _GNU_SOURCE)
+    target_link_libraries(defragmenter-system-interface-test PRIVATE ${CMAKE_DL_LIBS})
     # Integration with all independently built providers is opt-in.
     # The helper creates new regular images only and is never installed.
     set(IFS_IDENTITY_MODULE_PARENT "" CACHE PATH "Test parent containing Libraries/Filesystems")
@@ -817,6 +821,11 @@ if(BUILD_TESTING)
                 "$<TARGET_FILE:defragmenter-identity-image>"
                 "${IFS_IDENTITY_MODULE_PARENT}")
         set_tests_properties(defragmenter-provider-identity-matrix PROPERTIES TIMEOUT 1200)
+        if(EXISTS "${IFS_IDENTITY_MODULE_PARENT}/Libraries/Interface")
+            add_test(NAME defragmenter-system-interface
+                COMMAND "${CMAKE_COMMAND}" -E env "IFS_TEST_MODULE_PARENT=${IFS_IDENTITY_MODULE_PARENT}"
+                    "$<TARGET_FILE:defragmenter-system-interface-test>")
+        endif()
     endif()
     add_test(NAME defragmenter-strict-common-v2-host
         COMMAND /bin/bash
