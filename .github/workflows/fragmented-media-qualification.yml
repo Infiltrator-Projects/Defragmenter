@@ -247,7 +247,28 @@ jobs:
           done
           cmake -S defragger -B defragger/build-media -DBUILD_TESTING=ON -DLD_ENABLE_WERROR=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build defragger/build-media --parallel 2
-      - name: Install only the independently published provider on the disposable runner
+      # Exercise the installed host with a real OS registry and DOS mount.
+      # Only the format being tested belongs in the driver directory.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/Filesystem
+          ref: 7ed9f320e2678756db4a0cddd0c888171a42356b
+          path: runtime/Filesystem
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/DOS
+          ref: ae3fd016f377f9687e9709fae687b21f06e661e3
+          path: runtime/DOS
+          persist-credentials: false
+      - name: Build the pinned OS libraries for the production worker
+        run: |
+          set -euo pipefail
+          make -C runtime/Filesystem all
+          make -C runtime/DOS all
+          sudo install -d -m 0755 /System/Libraries
+          sudo install -m 0644 runtime/Filesystem/build/Filesystem.so runtime/DOS/build/DOS.so /System/Libraries/
+      - name: Install the independently published provider on the disposable runner
         env:
           FS_REPO: ${{ matrix.repository }}
           FORMAT: ${{ matrix.format_id }}
