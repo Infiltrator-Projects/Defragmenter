@@ -97,6 +97,16 @@ def main():
             run(args.identity_image, module, image)
             check(run(args.mapper, image, "--probe"), name, "not_requested")
             check(run(args.mapper, image, "--validate"), name, "passed")
+            # A writer test alone can pass when the desktop cannot enable
+            # its buttons. Require both read-only previews on default media.
+            layout = json.loads(run(args.mapper, image, "--cells", "256"))
+            expected = name not in {"swap", "swap0"}
+            if (layout["backend_id"] != name or len(layout["cells"]) != 256 or
+                    layout["defrag_qualified"] is not expected or
+                    layout["growth_qualified"] is not expected or
+                    (expected and (layout["map_accuracy"] != "exact-allocation" or
+                                   not layout["provider_plan_preflight"]))):
+                raise AssertionError((name, layout.get("defrag_reason"), layout.get("growth_reason")))
             for other in sorted(EXPECTED):
                 command = (args.mapper, image, "--probe", "--fstype", other)
                 if other == name:
@@ -112,6 +122,7 @@ def main():
                     check(run(args.mapper, image, "--probe"), name, "not_requested")
                     image.unlink()
                 choices += 1
+    print("PASS both desktop previews on 46 default file volumes and neither on the two swap formats")
     print(f"PASS {choices} provider format choices including default-only providers")
     print(f"PASS {len(rows)} native formats, {len(rows)} auto identifications and validations,"
           f" {len(rows) ** 2} directed probes")

@@ -28,7 +28,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake pkg-config libgtk-3-dev \
             libssl-dev libext2fs-dev \
-            binutils xvfb xauth
+            binutils xvfb xauth xdotool
       - name: Configure complete Common V2 native application
         run: |
           cmake -S defragger -B defragger/build \
@@ -65,6 +65,74 @@ jobs:
       - name: Prove all registered missing providers refuse without modifying test media
         run: |
           ctest --test-dir defragger/build --output-on-failure -R '^defragmenter-test-media-missing-so$'
+      - name: Stage Filesystem 0.2.0 for the installed desktop
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/Filesystem
+          ref: 7ed9f320e2678756db4a0cddd0c888171a42356b
+          path: runtime/Filesystem
+          persist-credentials: false
+      - name: Stage DOS 0.4.0 for the installed desktop
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/DOS
+          ref: ae3fd016f377f9687e9709fae687b21f06e661e3
+          path: runtime/DOS
+          persist-credentials: false
+      - name: Stage Expansion 0.3.0 for the installed desktop
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/Expansion
+          ref: b40c16e6ce949e1faf5c8419217de70c1c40e2c6
+          path: runtime/Expansion
+          persist-credentials: false
+      - name: Stage Intuition 0.5.1 for the installed desktop
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/Intuition
+          ref: 03f087865bd4cc3731af9cbc6c4f2c1ee424a748
+          path: runtime/Intuition
+          persist-credentials: false
+      - name: Stage Graphics 0.2.1 for the installed desktop
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/Graphics
+          ref: d96858fe4f58844175ad5d83969dcafb154e8667
+          path: runtime/Graphics
+          persist-credentials: false
+      - name: Stage GadTools 0.5.1 for the installed desktop
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/GadTools
+          ref: ebcfe196b41e2a0536dde380c216b66bbcd40cef
+          path: runtime/GadTools
+          persist-credentials: false
+      - name: Stage ASL 0.5.1 for the installed desktop
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Infiltrator-Projects/ASL
+          ref: fd47818257ba23944d2e6698d7334ec74caebe43
+          path: runtime/ASL
+          persist-credentials: false
+      - name: Exercise the installed desktop and seven system libraries under Xvfb
+        run: |
+          set -euo pipefail
+          stage=$(mktemp -d)
+          for library in Filesystem DOS Expansion Intuition Graphics GadTools ASL; do
+            make -C "runtime/$library" install DESTDIR="$stage"
+          done
+          export IFS_TEST_MODULE_PARENT="$stage/System"
+          defragger/build/defragmenter-system-interface-test
+          mv "$stage/System/Libraries/Interface/ASL.so" "$stage/"
+          defragger/build/defragmenter-system-interface-test --no-asl
+          mv "$stage/ASL.so" "$stage/System/Libraries/Interface/"
+          unset IFS_TEST_MODULE_PARENT
+          for lib in "$stage"/System/Libraries/{,Interface/}*.so; do
+            sudo install -Dm0644 "$lib" "${lib#"$stage"}"
+          done
+          sudo install -d -m 0755 /System/Libraries/Filesystems
+          sudo env DESTDIR="" cmake --install defragger/build
+          xvfb-run -a -s "-screen 0 1600x1000x24" bash defragger/tests/test_installed_desktop.sh
       - name: Forbid obsolete ABI recognition in built executables
         run: |
           set -euo pipefail

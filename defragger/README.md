@@ -12,7 +12,7 @@ All write capability is limited to the parser's **explicitly qualified, clean an
 | exFAT | Exact supported volumes | Yes, verified exFAT.so |
 | NTFS | Exact supported volumes | Yes, fail-closed preflight; unsupported streams refused |
 | EXT2 / EXT3 / EXT4 | Exact supported volumes | Yes, qualified subset and independently checked modules |
-| XFS v5 | Exact supported volumes | Yes, qualified raw-layout subset |
+| XFS v4 / v5 | Exact supported volumes | Yes, qualified raw-layout subset |
 | Amiga OFS / FFS | Exact supported volumes | Yes, verified OFS.so / FFS.so |
 | Amiga SFS0 / SFS2 | Exact supported volumes | Yes, qualified layout subsets |
 | Amiga PFS3 | Exact supported volumes | Yes, bounded supported subset |
@@ -21,8 +21,13 @@ All write capability is limited to the parser's **explicitly qualified, clean an
 | APFS | Exact bounded checkpoint/spaceman subset | Yes, supported unencrypted/unshared subset |
 | Minix v1 / v2 / v3 | Exact supported volumes | Yes, bounded staged writer |
 | UFS1 / UFS2 | Exact bounded cylinder-group subset | Yes, clean, non-journalled, snapshot-free subset |
-| ZFS / OpenZFS | Bounded exact analysis or safe summary | **Not yet — ZFS-owned transaction-safe mutation is outstanding** |
+| VMFS / VMFS6 | Validated native profiles | Yes, including a read-only preview with VMFS 0.4.8 and VMFS6 0.3.8 |
+| ZFS | Supported native image profile | Yes, limited to the driver’s validated layout |
+| ADFS, BFS, BeFS, CP/M, EFS, FOS, HPFS, OMFS, QNX4, QNX6, ReiserFS, SysV, UDF | Supported native profiles | Subject to an exact map and a successful driver plan |
+| Bcachefs, F2FS, GFS2, JFS, NILFS2, OCFS2 | Supported native profiles | Subject to an exact map and a successful driver plan |
 | Linux swap | Exact inactive / aggregate active analysis | **No — analysis only** |
+
+The desktop requests separate read-only plans for ordinary defragmentation and 10% growth. It discards both plans after analysis. When you start an operation, Defragger rechecks the offline volume and obtains a fresh plan on an exclusive writer. A successful preview does not grant permission to write.
 
 A missing, untrusted or incompatible required `.so` rejects the operation. Module identity, format, ABI, mounted state and target identity are rechecked at the corresponding trust boundaries. Legacy format code is not a silent production fallback. See [module ownership](../docs/FILESYSTEM_ENGINE_OWNERSHIP.md).
 
